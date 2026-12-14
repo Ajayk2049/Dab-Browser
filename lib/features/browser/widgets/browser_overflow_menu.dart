@@ -5,6 +5,7 @@ import '../../../theme/tokens/app_motion.dart';
 import '../../../theme/tokens/app_radius.dart';
 import '../../../theme/tokens/app_spacing.dart';
 import '../../../theme/tokens/app_typography.dart';
+import '../../settings/services/app_version_service.dart';
 import '../utils/platform_view_rendering.dart';
 
 /// Actions exposed by the browser's menu.
@@ -18,6 +19,7 @@ enum BrowserMenuAction {
   addToHomeScreen(PhosphorIcons.appWindow, 'Add to Home screen'),
   history(PhosphorIcons.clockCounterClockwise, 'History'),
   bookmarks(PhosphorIcons.bookmarksSimple, 'Bookmarks'),
+  updateAvailable(PhosphorIcons.arrowCircleUp, 'Update available'),
   settings(PhosphorIcons.gearSix, 'Settings');
 
   const BrowserMenuAction(this.icon, this.label);
@@ -329,42 +331,49 @@ class _BrowserMenuCard extends StatelessWidget {
         ? const Color(0xFF263042)
         : colorScheme.outlineVariant.withValues(alpha: 0.55);
 
-    final card = Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.m3Lg),
-        side: BorderSide(color: border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildItem(BrowserMenuAction.forward, enabled: canGoForward),
-            _buildItem(BrowserMenuAction.findInPage),
-            if (!isHome) _buildItem(BrowserMenuAction.desktopMode),
-            _buildItem(BrowserMenuAction.fullScreen),
-            if (!isHome) ...[
-              _buildItem(BrowserMenuAction.saveAsPdf),
-              _buildItem(BrowserMenuAction.printPage),
-              _buildItem(BrowserMenuAction.addToHomeScreen),
-            ],
-            for (final a in const [
-              BrowserMenuAction.history,
-              BrowserMenuAction.bookmarks,
-            ])
-              _buildItem(a),
-            _buildItem(BrowserMenuAction.settings),
-          ],
-        ),
-      ),
-    );
+    return ListenableBuilder(
+      listenable: AppVersionService.instance,
+      builder: (context, _) {
+        final isUpdateAvailable = AppVersionService.instance.latestInfo?.updateAvailable ?? false;
+        final card = Material(
+          color: bg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.m3Lg),
+            side: BorderSide(color: border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildItem(BrowserMenuAction.forward, enabled: canGoForward),
+                _buildItem(BrowserMenuAction.findInPage),
+                if (!isHome) _buildItem(BrowserMenuAction.desktopMode),
+                _buildItem(BrowserMenuAction.fullScreen),
+                if (!isHome) ...[
+                  _buildItem(BrowserMenuAction.saveAsPdf),
+                  _buildItem(BrowserMenuAction.printPage),
+                  _buildItem(BrowserMenuAction.addToHomeScreen),
+                ],
+                for (final a in const [
+                  BrowserMenuAction.history,
+                  BrowserMenuAction.bookmarks,
+                ])
+                  _buildItem(a),
+                if (isUpdateAvailable) _buildItem(BrowserMenuAction.updateAvailable),
+                _buildItem(BrowserMenuAction.settings),
+              ],
+            ),
+          ),
+        );
 
-    if (PlatformViewRendering.useHcpp) return card;
-    // No ripple animation over GeckoView on classic HC.
-    return Theme(
-      data: Theme.of(context).copyWith(splashFactory: NoSplash.splashFactory),
-      child: card,
+        if (PlatformViewRendering.useHcpp) return card;
+        // No ripple animation over GeckoView on classic HC.
+        return Theme(
+          data: Theme.of(context).copyWith(splashFactory: NoSplash.splashFactory),
+          child: card,
+        );
+      },
     );
   }
 
@@ -387,8 +396,13 @@ class _BrowserMenuCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x3),
           child: Row(
             children: [
-              Icon(icon, size: 20, color: iconColor),
-              const SizedBox(width: AppSpacing.x3),
+              if (action == BrowserMenuAction.updateAvailable) ...[
+                const _BlinkingRedDot(),
+                const SizedBox(width: AppSpacing.x2),
+              ] else ...[
+                Icon(icon, size: 20, color: iconColor),
+                const SizedBox(width: AppSpacing.x3),
+              ],
               Expanded(
                 child: Text(
                   label,
@@ -402,6 +416,47 @@ class _BrowserMenuCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BlinkingRedDot extends StatefulWidget {
+  const _BlinkingRedDot();
+
+  @override
+  State<_BlinkingRedDot> createState() => _BlinkingRedDotState();
+}
+
+class _BlinkingRedDotState extends State<_BlinkingRedDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.25, end: 1.0).animate(_controller),
+      child: Container(
+        width: 8,
+        height: 8,
+        decoration: const BoxDecoration(
+          color: Color(0xFFEF4444),
+          shape: BoxShape.circle,
         ),
       ),
     );

@@ -128,7 +128,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     }
   }
 
-  void _openInNewTab(String url, {bool? isPrivate, bool isDesktopMode = false}) {
+  void _openInNewTab(String url, {bool? isPrivate, bool? isDesktopMode}) {
     if (url.trim().isEmpty) return;
     if (_isFindInPageVisible) {
       _isFindInPageVisible = false;

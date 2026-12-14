@@ -113,7 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     }
   }
 
-  Future<void> _openUpdatePage(AppVersionInfo info) async {
+  Future<void> _openUpdatePage(AppVersionInfo? info) async {
     final fallbackUrl = GoRouter.maybeOf(context) != null
         ? await context.push<String>('/settings/update', extra: info)
         : await Navigator.of(context).push<String>(
@@ -125,12 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
   }
 
   void _onAboutRowTap() {
-    final info = _resolvedVersionInfo;
-    if (info != null && info.updateAvailable && !_isCheckingVersion) {
-      _openUpdatePage(info);
-      return;
-    }
-    _loadVersionInfo(forceRefresh: true, announce: true);
+    _openUpdatePage(_resolvedVersionInfo);
   }
 
   String get _aboutSubtitle =>

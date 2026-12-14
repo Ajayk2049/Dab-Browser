@@ -46,9 +46,18 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
         orElse: () => _activeTabs.isNotEmpty ? _activeTabs.first : _createTab(_homeUrl, _isPrivateMode),
       );
 
-  BrowserTabSession _createTab([String url = _homeUrl, bool isPrivate = false, bool isDesktopMode = false]) {
+  bool _isTabletViewport() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return false;
+    final view = views.first;
+    final logicalSize = view.physicalSize / view.devicePixelRatio;
+    return logicalSize.shortestSide >= 600;
+  }
+
+  BrowserTabSession _createTab([String url = _homeUrl, bool isPrivate = false, bool? isDesktopMode]) {
+    final desktop = isDesktopMode ?? _isTabletViewport();
     final tab = BrowserTabSession(id: 'tab-${_tabSequence++}', controller: GeckoBrowserController(), url: url, isPrivate: isPrivate)
-      ..isDesktopMode = isDesktopMode;
+      ..isDesktopMode = desktop;
     if (isPrivate) {
       _privateTabs.add(tab);
       _notifyPrivateCount();

@@ -4,6 +4,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'app_update_installer.dart';
 
+/// Changelog entry for a single published GitHub release.
+class ReleaseChangelogEntry {
+  final String version;
+  final String notes;
+  final DateTime? publishedAt;
+  final bool isLatest;
+
+  const ReleaseChangelogEntry({
+    required this.version,
+    required this.notes,
+    this.publishedAt,
+    this.isLatest = false,
+  });
+}
+
 /// Version metadata for the installed build and the latest version published
 /// in the project's GitHub repository.
 class AppVersionInfo {
@@ -17,6 +32,7 @@ class AppVersionInfo {
   final String? releaseNotes;
   final String? releasePageUrl;
   final AppReleaseAsset? matchedAsset;
+  final List<ReleaseChangelogEntry> changelogs;
 
   const AppVersionInfo({
     required this.versionName,
@@ -29,6 +45,7 @@ class AppVersionInfo {
     this.releaseNotes,
     this.releasePageUrl,
     this.matchedAsset,
+    this.changelogs = const [],
   });
 
   /// Example: `Version 1.0.0`.
@@ -261,6 +278,53 @@ class AppVersionService extends ChangeNotifier {
       } catch (_) {}
 
       return null;
+    } finally {
+      dio.close(force: true);
+    }
+  }
+
+  /// Fetches section-wise changelogs for all published GitHub releases.
+  /// Previous versions are read-only and cannot be selected for installation.
+  Future<List<ReleaseChangelogEntry>> fetchAllReleaseChangelogs({int perPage = 20}) async {
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: _networkTimeout,
+        receiveTimeout: _networkTimeout,
+        sendTimeout: _networkTimeout,
+        headers: const {'User-Agent': 'Dab-Browser-Version-Check'},
+      ),
+    );
+    try {
+      final res = await dio.get<List<dynamic>>(
+        'https://api.github.com/repos/$_repoSlug/releases',
+        queryParameters: {'per_page': perPage},
+        options: Options(
+          responseType: ResponseType.json,
+          headers: const {'Accept': 'application/vnd.github+json'},
+        ),
+      );
+      final raw = res.data ?? const [];
+      final entries = <ReleaseChangelogEntry>[];
+      for (final item in raw.whereType<Map<String, dynamic>>()) {
+        if (item['draft'] == true) continue;
+        final tag = (item['tag_name'] as String? ?? '').trim();
+        final parsed = _parseVersion(tag);
+        final version = parsed?.$1 ?? (tag.isNotEmpty ? tag : (item['name'] as String? ?? '').trim());
+        if (version.isEmpty) continue;
+        final body = (item['body'] as String? ?? '').trim();
+        final publishedAt = DateTime.tryParse((item['published_at'] as String? ?? '').trim());
+        entries.add(
+          ReleaseChangelogEntry(
+            version: version,
+            notes: body.isNotEmpty ? body : 'Bug fixes and performance improvements.',
+            publishedAt: publishedAt,
+            isLatest: entries.isEmpty,
+          ),
+        );
+      }
+      return entries;
+    } catch (_) {
+      return const [];
     } finally {
       dio.close(force: true);
     }

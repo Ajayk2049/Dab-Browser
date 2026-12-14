@@ -200,6 +200,8 @@ mixin _BrowserNavigationMixin
       unawaited(_printActivePage());
     } else if (action == BrowserMenuAction.addToHomeScreen) {
       unawaited(_addActivePageToHomeScreen());
+    } else if (action == BrowserMenuAction.updateAvailable) {
+      unawaited(context.push('/settings/update', extra: AppVersionService.instance.latestInfo));
     } else if (action == BrowserMenuAction.settings) {
       unawaited(_openSettings());
     } else if (action == BrowserMenuAction.bookmarks) {

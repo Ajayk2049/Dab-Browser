@@ -193,30 +193,59 @@ mixin _BrowserViewMixin on
                                     ),
                                   )
                                 else
-                                  BrowserAddressBar(
-                                  controller: _urlController,
-                                  focusNode: _urlFocusNode,
-                                  onSubmitted: _handleSubmit,
-                                  isBookmarked: !_activeTab.isHome && isCurrentBookmarked,
-                                  onToggleBookmark: _activeTab.isHome ? null : _toggleBookmark,
-                                  onOpenPageInfo: _openPageSecurity,
-                                  onReload: () {
-                                    if (!_activeTab.isHome) {
-                                      setState(() => _activeTab.pageError = null);
-                                      unawaited(_activeTab.controller.retry());
-                                    }
-                                  },
-                                  onStop: _activeTab.isHome ? null : () => unawaited(_activeTab.controller.stop()),
-                                  isLoading: isLoading,
-                                  selectedEngine: _selectedEngine,
-                                  onEngineChanged: (e) => SearchEngineSettingsService.instance.updateSettings((c) => c.copyWith(defaultEngine: e)),
-                                  isHome: _activeTab.isHome,
-                                  isPrivate: _isPrivateMode,
-                                  onFocusChanged: (focused) {
-                                    _isAddressBarFocused = focused;
-                                    if (focused) _setChromeVisible(true);
-                                  },
-                                ),
+                                  Row(
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 6),
+                                        child: IconButton(
+                                          tooltip: 'New incognito tab',
+                                          onPressed: () {
+                                            if (_activeTab.isHome && !_isPrivateMode) {
+                                              final prevId = _activeTab.id;
+                                              _newTab(true, false);
+                                              _closeTab(prevId, false);
+                                            } else {
+                                              _newTab(true, true);
+                                            }
+                                          },
+                                          icon: Icon(
+                                            PhosphorIcons.detective,
+                                            size: 20,
+                                            color: _isPrivateMode
+                                                ? colorScheme.primary
+                                                : colorScheme.onSurfaceVariant,
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: BrowserAddressBar(
+                                          controller: _urlController,
+                                          focusNode: _urlFocusNode,
+                                          onSubmitted: _handleSubmit,
+                                          isBookmarked: !_activeTab.isHome && isCurrentBookmarked,
+                                          onToggleBookmark: _activeTab.isHome ? null : _toggleBookmark,
+                                          onOpenPageInfo: _openPageSecurity,
+                                          onReload: () {
+                                            if (!_activeTab.isHome) {
+                                              setState(() => _activeTab.pageError = null);
+                                              unawaited(_activeTab.controller.retry());
+                                            }
+                                          },
+                                          onStop: _activeTab.isHome ? null : () => unawaited(_activeTab.controller.stop()),
+                                          isLoading: isLoading,
+                                          selectedEngine: _selectedEngine,
+                                          onEngineChanged: (e) => SearchEngineSettingsService.instance.updateSettings((c) => c.copyWith(defaultEngine: e)),
+                                          isHome: _activeTab.isHome,
+                                          isPrivate: _isPrivateMode,
+                                          onFocusChanged: (focused) {
+                                            _isAddressBarFocused = focused;
+                                            if (focused) _setChromeVisible(true);
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 if (isLoading)
                                   RepaintBoundary(
                                     child: LinearProgressIndicator(

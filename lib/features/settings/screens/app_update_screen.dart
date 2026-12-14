@@ -21,6 +21,8 @@ class AppUpdateScreen extends StatefulWidget {
 class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingObserver {
   AppVersionInfo? _info;
   bool _loadingInfo = false;
+  List<ReleaseChangelogEntry> _changelogs = const [];
+  bool _loadingChangelogs = false;
   UpdateSheetPhase _phase = UpdateSheetPhase.ready;
   CancelToken? _cancelToken;
   int _received = 0;
@@ -33,7 +35,13 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _info = widget.initialInfo;
-    if (_info == null) _fetchUpdateInfo();
+    if (_info == null) {
+      _fetchUpdateInfo();
+    } else if (_info!.changelogs.isNotEmpty) {
+      _changelogs = _info!.changelogs;
+    } else {
+      _fetchChangelogs();
+    }
   }
 
   @override
@@ -57,6 +65,18 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
     setState(() {
       _info = loaded;
       _loadingInfo = false;
+      if (loaded.changelogs.isNotEmpty) _changelogs = loaded.changelogs;
+    });
+    if (_changelogs.isEmpty) _fetchChangelogs();
+  }
+
+  Future<void> _fetchChangelogs() async {
+    setState(() => _loadingChangelogs = true);
+    final entries = await AppVersionService.instance.fetchAllReleaseChangelogs();
+    if (!mounted) return;
+    setState(() {
+      _changelogs = entries;
+      _loadingChangelogs = false;
     });
   }
 
@@ -187,6 +207,8 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
                 Expanded(
                   child: AppUpdateChangelogCard(
                     releaseNotes: info.releaseNotes,
+                    changelogs: _changelogs,
+                    loadingChangelogs: _loadingChangelogs,
                     cardBg: cardBg,
                     border: border,
                     textPrimary: textPrimary,

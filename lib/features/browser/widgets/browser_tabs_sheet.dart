@@ -50,6 +50,10 @@ class _BrowserTabsSheetState extends State<BrowserTabsSheet> {
       }
     });
     widget.onClose(id, isPriv);
+    final remaining = isPriv ? _privateTabs : _normalTabs;
+    if (remaining.isEmpty && mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override

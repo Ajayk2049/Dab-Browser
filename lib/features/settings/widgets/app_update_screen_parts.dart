@@ -53,7 +53,9 @@ class AppUpdateShowcaseCard extends StatelessWidget {
                 Text('Dab Browser', style: AppTypography.displaySm.copyWith(fontWeight: FontWeight.w600, color: textPrimary)),
                 const SizedBox(height: 4),
                 Text(
-                  'Version ${info.shortLatestLabel}$sizeLabel',
+                  info.updateAvailable
+                      ? 'Version ${info.shortLatestLabel}$sizeLabel'
+                      : '${info.shortInstalledLabel} • Up to date',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.bodySm.copyWith(color: textSecondary, fontWeight: FontWeight.w500),
@@ -68,9 +70,12 @@ class AppUpdateShowcaseCard extends StatelessWidget {
 }
 
 /// Independently scrollable changelog card so long release notes never push
-/// the fixed Update CTA off-screen.
+/// the fixed Update CTA off-screen. Displays section-wise changelogs for all
+/// published versions (previous versions are read-only and cannot be selected).
 class AppUpdateChangelogCard extends StatelessWidget {
   final String? releaseNotes;
+  final List<ReleaseChangelogEntry> changelogs;
+  final bool loadingChangelogs;
   final Color cardBg;
   final Color border;
   final Color textPrimary;
@@ -79,6 +84,8 @@ class AppUpdateChangelogCard extends StatelessWidget {
   const AppUpdateChangelogCard({
     super.key,
     required this.releaseNotes,
+    this.changelogs = const [],
+    this.loadingChangelogs = false,
     required this.cardBg,
     required this.border,
     required this.textPrimary,
@@ -87,7 +94,7 @@ class AppUpdateChangelogCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = (releaseNotes != null && releaseNotes!.trim().isNotEmpty)
+    final fallbackText = (releaseNotes != null && releaseNotes!.trim().isNotEmpty)
         ? releaseNotes!.trim()
         : 'Bug fixes and performance improvements.';
     return Padding(
@@ -100,9 +107,55 @@ class AppUpdateChangelogCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('CHANGELOG', style: AppTypography.bodyXs.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.6, color: textSecondary)),
-              const SizedBox(height: 10),
-              Text(text, style: AppTypography.bodyMd.copyWith(color: textPrimary, height: 1.55)),
+              Row(
+                children: [
+                  Text('CHANGELOG', style: AppTypography.bodyXs.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.6, color: textSecondary)),
+                  if (loadingChangelogs) ...[
+                    const SizedBox(width: 8),
+                    SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.5, color: textSecondary)),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (changelogs.isNotEmpty)
+                ...List.generate(changelogs.length, (i) {
+                  final entry = changelogs[i];
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: i == changelogs.length - 1 ? 0 : 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'v${entry.version}',
+                              style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600, color: textPrimary),
+                            ),
+                            if (entry.isLatest) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: border.withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text('Latest', style: AppTypography.bodyXs.copyWith(fontWeight: FontWeight.w600, color: textPrimary)),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(entry.notes, style: AppTypography.bodyMd.copyWith(color: textPrimary, height: 1.55)),
+                        if (i != changelogs.length - 1) ...[
+                          const SizedBox(height: 14),
+                          Divider(height: 1, color: border),
+                        ],
+                      ],
+                    ),
+                  );
+                })
+              else
+                Text(fallbackText, style: AppTypography.bodyMd.copyWith(color: textPrimary, height: 1.55)),
             ],
           ),
         ),
@@ -155,7 +208,18 @@ class AppUpdateBottomBar extends StatelessWidget {
     final hasAsset = info.matchedAsset != null;
 
     final Widget content;
-    if (phase == UpdateSheetPhase.downloading || phase == UpdateSheetPhase.installing) {
+    if (!info.updateAvailable) {
+      content = Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(AppRadius.m3Lg), border: Border.all(color: border)),
+        child: Text(
+          "You're on the latest version",
+          textAlign: TextAlign.center,
+          style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w500, color: textSecondary),
+        ),
+      );
+    } else if (phase == UpdateSheetPhase.downloading || phase == UpdateSheetPhase.installing) {
       final isDl = phase == UpdateSheetPhase.downloading;
       final frac = isDl && totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0) : null;
       final pct = frac == null ? '' : ' ${(frac * 100).round()}%';
