@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:browser/features/settings/screens/app_links_settings_screen.dart';
 import 'package:browser/features/settings/screens/media_playback_settings_screen.dart';
+import 'package:browser/features/settings/screens/page_layout_settings_screen.dart';
 import 'package:browser/features/settings/screens/settings_screen.dart';
 import 'package:browser/features/settings/services/browser_behavior_settings_service.dart';
 
@@ -40,6 +41,7 @@ void main() {
         appLinksMode: AppLinksMode.prompt,
         backgroundPlayEnabled: false,
         mediaControlsEnabled: true,
+        preventHorizontalOverflow: true,
         notificationsGranted: true,
       );
     });
@@ -62,7 +64,34 @@ void main() {
       expect(latest['appLinksMode'], 'always');
       expect(latest['backgroundPlayEnabled'], isTrue);
       expect(latest['mediaControlsEnabled'], isFalse);
+      expect(latest['preventHorizontalOverflow'], isTrue);
       expect(latest['pipEnabled'], isFalse);
+    });
+
+    test('page layout guard defaults on and syncs when disabled', () async {
+      final svc = BrowserBehaviorSettingsService.instance;
+      expect(svc.preventHorizontalOverflow, isTrue);
+
+      await svc.setPreventHorizontalOverflow(false);
+
+      final syncCalls = calls.where((c) => c.method == 'syncBrowserBehavior').toList();
+      expect(syncCalls, isNotEmpty);
+      final latest = Map<dynamic, dynamic>.from(syncCalls.last.arguments as Map);
+      expect(latest['preventHorizontalOverflow'], isFalse);
+      expect(svc.preventHorizontalOverflow, isFalse);
+    });
+
+    testWidgets('Page layout settings toggles wide-page fitting', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: PageLayoutSettingsScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fit wide pages to screen'), findsOneWidget);
+      expect(BrowserBehaviorSettingsService.instance.preventHorizontalOverflow, isTrue);
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+
+      expect(BrowserBehaviorSettingsService.instance.preventHorizontalOverflow, isFalse);
     });
 
     testWidgets('SettingsScreen navigates to full App links and Media & playback sub-pages', (tester) async {

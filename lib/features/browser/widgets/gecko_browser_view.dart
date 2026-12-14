@@ -11,12 +11,16 @@ import '../utils/platform_view_rendering.dart';
 /// Controller for interacting with native Mozilla GeckoView.
 class GeckoBrowserController {
   MethodChannel? _channel;
+  int? _viewId;
 
   void _attach(int viewId) {
+    _viewId = viewId;
     _channel = MethodChannel('com.dab/geckoview_$viewId');
   }
 
-  void _detach() {
+  void _detach([int? viewId]) {
+    if (viewId != null && _viewId != viewId) return;
+    _viewId = null;
     _channel = null;
   }
 
@@ -164,15 +168,16 @@ class GeckoBrowserView extends StatefulWidget {
 
 class _GeckoBrowserViewState extends State<GeckoBrowserView> {
   MethodChannel? _channel;
+  int? _viewId;
 
   /// Every mounted GeckoView applies runtime-wide font zoom changes, so keep
   /// the registry instead of letting the last-mounted tab monopolise the
   /// static callback. Closing a tab removes it from the registry.
-  static final Set<GeckoBrowserController> _liveControllers = {};
+  static final Set<_GeckoBrowserViewState> _liveStates = {};
 
   static void _applyFontSizeFactor(double factor) {
-    for (final controller in List<GeckoBrowserController>.of(_liveControllers)) {
-      controller.setFontSizeFactor(factor);
+    for (final state in List<_GeckoBrowserViewState>.of(_liveStates)) {
+      if (state.mounted) state.widget.controller.setFontSizeFactor(factor);
     }
   }
 
@@ -184,7 +189,7 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
   @override
   void initState() {
     super.initState();
-    _liveControllers.add(widget.controller);
+    _liveStates.add(this);
     AppearanceSettingsService.onFontSizeFactorChanged = _applyFontSizeFactor;
   }
 
@@ -197,6 +202,7 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
   }
 
   void _onPlatformViewCreated(int id) {
+    _viewId = id;
     widget.controller._attach(id);
     _channel = MethodChannel('com.dab/geckoview_$id')
       ..setMethodCallHandler(_handleMethodCall);
@@ -280,9 +286,9 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
 
   @override
   void dispose() {
-    _liveControllers.remove(widget.controller);
+    _liveStates.remove(this);
     _channel?.setMethodCallHandler(null);
-    widget.controller._detach();
+    widget.controller._detach(_viewId);
     super.dispose();
   }
 

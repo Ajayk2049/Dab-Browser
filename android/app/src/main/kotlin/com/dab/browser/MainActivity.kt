@@ -556,7 +556,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        Log.d("NavPerf", "MainActivity.onConfigurationChanged dpi=${newConfig.densityDpi} sw=${newConfig.smallestScreenWidthDp}")
         runCatching { GeckoRuntimeProvider.get(this).configurationChanged(newConfig) }
+        BrowserMediaCoordinator.onActivityResumed()
     }
 
     private fun hasNotificationPermission(): Boolean =

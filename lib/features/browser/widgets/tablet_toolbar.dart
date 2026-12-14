@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../theme/tokens/app_spacing.dart';
+import '../../settings/services/app_version_service.dart';
 import 'browser_overflow_menu.dart';
 
 /// Desktop-style navigation controls flanking the address bar on tablets.
@@ -78,27 +79,45 @@ class TabletNavigationBar extends StatelessWidget {
           Expanded(child: addressBar),
           const SizedBox(width: AppSpacing.x1),
           IconButton(
-            onPressed: canShare ? onShare : null,
-            tooltip: 'Share',
-            icon: Icon(PhosphorIcons.shareNetwork, size: 20, color: canShare ? fg : disabledFg),
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
             onPressed: onDownloads,
             tooltip: 'Downloads',
             icon: Icon(PhosphorIcons.downloadSimple, size: 20, color: fg),
             visualDensity: VisualDensity.compact,
           ),
-          BrowserMenuPopup(
-            onSelected: onMenuAction,
-            canGoForward: canGoForward,
-            isAppFullScreen: isAppFullScreen,
-            isHome: isHome,
-            isDesktopMode: isDesktopMode,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Icon(PhosphorIcons.dotsThreeVertical, size: 20, color: fg),
-            ),
+          ListenableBuilder(
+            listenable: AppVersionService.instance,
+            builder: (context, _) {
+              final hasUpdate = AppVersionService.instance.latestInfo?.updateAvailable ?? false;
+              return BrowserMenuPopup(
+                onSelected: onMenuAction,
+                canGoForward: canGoForward,
+                isAppFullScreen: isAppFullScreen,
+                isHome: isHome,
+                isDesktopMode: isDesktopMode,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(PhosphorIcons.dotsThreeVertical, size: 20, color: fg),
+                      if (hasUpdate)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFEF4444),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),

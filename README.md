@@ -107,7 +107,7 @@ Supports H.264 video up to **1080p60** (where offered) with m4a audio, direct `g
 
 ### 🎬 Any-Site Media Grabber
 
-The bundled **Media Sniffer 2.6** extension watches real page traffic and surfaces downloadable media without leaving the current page.
+The bundled **Media Sniffer 2.7** extension watches real page traffic and surfaces downloadable media without leaving the current page.
 
 - 📡 Captures direct video/audio files and **HLS / DASH** manifests across `<all_urls>`.
 - 🧠 Filters out JSON, text, subtitles, images, scripts and other non-media noise.
@@ -323,7 +323,7 @@ Dab-Browser/
 │   └── app/src/main/
 │       ├── assets/extensions/
 │       │   ├── google_search_fixer/        # Bundled Google Search Fixer
-│       │   └── media_sniffer/              # Media Sniffer 2.6 + fullscreen/bg helpers
+│       │   └── media_sniffer/              # Media Sniffer 2.7 + fullscreen/bg helpers
 │       └── kotlin/com/dab/browser/
 │           ├── MainActivity.kt             # Flutter bridge, channels & intent routing
 │           ├── GeckoRuntimeProvider.kt     # Shared GeckoRuntime initialization

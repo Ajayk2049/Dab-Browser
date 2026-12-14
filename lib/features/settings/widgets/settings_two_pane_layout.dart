@@ -8,6 +8,7 @@ import '../screens/extensions_screen.dart';
 import '../screens/homepage_settings_screen.dart';
 import '../screens/manage_search_engines_screen.dart';
 import '../screens/media_playback_settings_screen.dart';
+import '../screens/page_layout_settings_screen.dart';
 import '../screens/search_engine_settings_screen.dart';
 import '../screens/startup_settings_screen.dart';
 import '../screens/tabs_settings_screen.dart';
@@ -45,6 +46,8 @@ class _SettingsDetailPaneState extends State<SettingsDetailPane> {
         return const StartupSettingsScreen();
       case '/settings/tabs':
         return const TabsSettingsScreen();
+      case '/settings/page-layout':
+        return const PageLayoutSettingsScreen();
       case '/settings/search-engine':
         return const SearchEngineSettingsScreen();
       case '/settings/search-engine/manage':

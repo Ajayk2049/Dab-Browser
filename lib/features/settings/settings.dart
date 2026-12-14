@@ -8,6 +8,7 @@ export 'screens/extensions_screen.dart';
 export 'screens/homepage_settings_screen.dart';
 export 'screens/manage_search_engines_screen.dart';
 export 'screens/media_playback_settings_screen.dart';
+export 'screens/page_layout_settings_screen.dart';
 export 'screens/search_engine_settings_screen.dart';
 export 'screens/settings_screen.dart';
 export 'screens/startup_settings_screen.dart';

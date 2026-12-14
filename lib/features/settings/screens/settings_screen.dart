@@ -220,6 +220,16 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     onTap: () => _openSubRoute('/settings/tabs'),
                   ),
                   SettingsRowItem(
+                    icon: PhosphorIcons.arrowsHorizontal,
+                    title: 'Page layout',
+                    subtitle: behaviorService.preventHorizontalOverflow
+                        ? 'Fit wide pages to screen'
+                        : 'Wide pages can scroll sideways',
+                    trailing: _buildChevron(isDark),
+                    isSelected: isLandscapeTablet && _selectedRoute == '/settings/page-layout',
+                    onTap: () => _openSubRoute('/settings/page-layout'),
+                  ),
+                  SettingsRowItem(
                     icon: PhosphorIcons.magnifyingGlass,
                     title: 'Default search engine',
                     subtitle: 'Pick the engine that powers the omnibox',
@@ -501,6 +511,19 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           subtitle: 'Auto-close inactive tabs (${tabSettingsService.settings.autoClosePeriod.label})',
           trailing: _buildChevron(isDark),
           onTap: () => _openSubRoute('/settings/tabs'),
+        ),
+      ),
+      SettingsSearchEntry(
+        section: 'Browsing',
+        keywords: const ['horizontal', 'sideways', 'overflow', 'width', 'fit', 'layout', 'scroll'],
+        row: SettingsRowItem(
+          icon: PhosphorIcons.arrowsHorizontal,
+          title: 'Page layout',
+          subtitle: behaviorService.preventHorizontalOverflow
+              ? 'Fit wide pages to screen'
+              : 'Wide pages can scroll sideways',
+          trailing: _buildChevron(isDark),
+          onTap: () => _openSubRoute('/settings/page-layout'),
         ),
       ),
       SettingsSearchEntry(

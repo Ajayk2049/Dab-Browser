@@ -188,6 +188,12 @@ class ExtensionManager(
                     }
                     return GeckoResult.fromValue(cfg)
                 }
+                if (type == "getLayoutGuardConfig") {
+                    val cfg = org.json.JSONObject().apply {
+                        put("enabled", BrowserBehaviorStore.preventHorizontalOverflow)
+                    }
+                    return GeckoResult.fromValue(cfg)
+                }
                 if (type == "error") {
                     Log.w("ExtDebug", "MediaSniffer script error: ${str("message")}")
                     return null
@@ -350,6 +356,11 @@ class ExtensionManager(
             override fun onUpdatePrompt(
                 ext: WebExtension, perms: Array<out String>, origins: Array<out String>, data: Array<out String>
             ): GeckoResult<AllowOrDeny>? {
+                // Bundled extensions are shipped and permission-reviewed with
+                // the APK; their asset updates must not interrupt the user.
+                if (ext.location.startsWith(BUNDLED_EXTENSION_PREFIX, ignoreCase = true)) {
+                    return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                }
                 val result = GeckoResult<AllowOrDeny>()
                 dispatchResult("onUpdatePrompt") {
                     val name = ext.metaData.name ?: "Extension"

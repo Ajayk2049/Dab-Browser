@@ -44,6 +44,7 @@ mixin _BrowserViewMixin on
     final isCurrentBookmarked = BookmarksService.instance.isBookmarked(_activeTab.url);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final isTablet = ResponsiveLayout.isTablet(context);
     final effectiveBottomBarHeight = isTablet ? 0.0 : _bottomBarHeight;
     final effectiveTopBarHeight = _topBarHeight + (isTablet ? TabletTabStrip.height : 0.0);
@@ -88,7 +89,15 @@ mixin _BrowserViewMixin on
               Positioned.fill(
                 child: IndexedStack(
                   index: activeIndex,
-                  children: [for (final tab in allTabs) _cachedTabView(tab, keyboardOpen: keyboardOpen, bottomInset: bottomInset)],
+                  children: [
+                    for (final tab in allTabs)
+                      _cachedTabView(
+                        tab,
+                        keyboardOpen: keyboardOpen,
+                        bottomInset: bottomInset,
+                        devicePixelRatio: devicePixelRatio,
+                      ),
+                  ],
                 ),
               ),
               if (!hideChrome && !_activeTab.isHome)

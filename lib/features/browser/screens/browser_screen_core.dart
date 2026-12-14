@@ -146,6 +146,7 @@ class _CachedTabView {
   final bool keyboardOpen;
   final bool isFullScreen;
   final double bottomInset;
+  final double devicePixelRatio;
 
   const _CachedTabView({
     required this.view,
@@ -157,5 +158,6 @@ class _CachedTabView {
     required this.keyboardOpen,
     required this.isFullScreen,
     required this.bottomInset,
+    this.devicePixelRatio = 1.0,
   });
 }

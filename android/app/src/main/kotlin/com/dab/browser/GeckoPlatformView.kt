@@ -3,6 +3,7 @@ package com.dab.browser
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -41,9 +42,16 @@ class GeckoPlatformView(
     }
 
     private val geckoContext: Context = context
-    private val rootContainer: FrameLayout = FrameLayout(context).apply {
-        clipChildren = true
-        clipToPadding = true
+    private val rootContainer: FrameLayout = object : FrameLayout(context) {
+        init {
+            clipChildren = true
+            clipToPadding = true
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) {
+            super.onConfigurationChanged(newConfig)
+            handleDensityChangeIfNeeded()
+        }
     }
     private val geckoView = RefreshAwareGeckoView(context)
     /** Pull-to-refresh container; only pulls while the touched scroller is at the top. */
@@ -110,13 +118,16 @@ class GeckoPlatformView(
     private var scrollDragAccumPx: Float = 0f
     private var lastCompositorScrollY: Float = 0f
     private var lastChromeToggleAtMs: Long = 0L
-    private val scrollHideThresholdPx: Float = 48f * context.resources.displayMetrics.density
-    private val scrollShowThresholdPx: Float = 32f * context.resources.displayMetrics.density
-    private val topBarOffsetPx: Float = 60f * context.resources.displayMetrics.density
+    private var scrollHideThresholdPx: Float = 48f * context.resources.displayMetrics.density
+    private var scrollShowThresholdPx: Float = 32f * context.resources.displayMetrics.density
+    private var topBarOffsetPx: Float = 60f * context.resources.displayMetrics.density
     /** Height of the app's bottom browser bar in px (matches Flutter's 65dp). */
-    private val bottomBarHeightPx: Int = (65f * context.resources.displayMetrics.density + 0.5f).toInt()
+    private var bottomBarHeightPx: Int = (65f * context.resources.displayMetrics.density + 0.5f).toInt()
+    private var bottomInsetDp: Float = 0f
     /** Current system navigation-bar inset reported by Flutter. */
     private var bottomInsetPx: Int = 0
+    private var lastDensityDpi: Int = context.applicationContext.resources.configuration.densityDpi
+    private var lastSmallestWidthDp: Int = context.applicationContext.resources.configuration.smallestScreenWidthDp
     private var keyboardOpen: Boolean = false
     private var lastDynamicToolbarMaxHeight: Int = -1
     private val refreshTimeout = Runnable { pullToRefresh.isRefreshing = false }
@@ -157,8 +168,8 @@ class GeckoPlatformView(
     init {
         channel.setMethodCallHandler(this)
         setupPullToRefresh(creationParams)
-        val initialInsetDp = (creationParams?.get("bottomInset") as? Number)?.toFloat() ?: 0f
-        bottomInsetPx = (initialInsetDp * context.resources.displayMetrics.density + 0.5f).toInt()
+        bottomInsetDp = (creationParams?.get("bottomInset") as? Number)?.toFloat() ?: 0f
+        refreshDensityMetrics()
         keyboardOpen = creationParams?.get("keyboardOpen") as? Boolean ?: false
         applyDynamicToolbarMetrics()
         geckoView.autofillEnabled = true
@@ -194,7 +205,7 @@ class GeckoPlatformView(
         BrowserMediaCoordinator.register(this, geckoContext)
 
         val fontFactor = (creationParams?.get("fontSizeFactor") as? Number)?.toFloat() ?: 1.0f
-        runtime?.settings?.fontSizeFactor = fontFactor
+        applyFontSizeFactor(fontFactor)
 
         val initialUrl = creationParams?.get("initialUrl") as? String
         if (!initialUrl.isNullOrEmpty()) {
@@ -405,6 +416,40 @@ class GeckoPlatformView(
         if (pullToRefresh.isRefreshing) {
             pullToRefresh.isRefreshing = false
             android.util.Log.d("NavPerf", "Pull-to-refresh finished")
+        }
+    }
+
+    private fun handleDensityChangeIfNeeded() {
+        val appCfg = geckoContext.applicationContext.resources.configuration
+        val currentDpi = appCfg.densityDpi
+        val currentSw = appCfg.smallestScreenWidthDp
+        if (currentDpi == lastDensityDpi && currentSw == lastSmallestWidthDp) return
+        lastDensityDpi = currentDpi
+        lastSmallestWidthDp = currentSw
+        runCatching { runtime?.configurationChanged(appCfg) }
+        refreshDensityMetrics()
+        applyDynamicToolbarMetrics()
+        updateChromeTranslation(isChromeVisible, animate = false)
+        geckoView.requestLayout()
+        geckoView.invalidate()
+    }
+
+    private fun refreshDensityMetrics() {
+        val density = geckoContext.applicationContext.resources.displayMetrics.density
+        scrollHideThresholdPx = 48f * density
+        scrollShowThresholdPx = 32f * density
+        topBarOffsetPx = 60f * density
+        bottomBarHeightPx = (65f * density + 0.5f).toInt()
+        bottomInsetPx = (bottomInsetDp * density + 0.5f).toInt()
+    }
+
+    private fun applyFontSizeFactor(factor: Float) {
+        val settings = runtime?.settings ?: return
+        if (kotlin.math.abs(factor - 1.0f) < 0.01f) {
+            settings.automaticFontSizeAdjustment = true
+        } else {
+            settings.automaticFontSizeAdjustment = false
+            settings.fontSizeFactor = factor
         }
     }
 
@@ -1057,7 +1102,11 @@ class GeckoPlatformView(
             isAppForeground = true
             BrowserMediaCoordinator.setAppForeground(geckoContext, true)
         }
-        if (!isTabActive) return
+        if (!isTabActive) {
+            handleDensityChangeIfNeeded()
+            return
+        }
+        handleDensityChangeIfNeeded()
         applyMediaPreferences()
         pullToRefresh.isEnabled = !BrowserMediaCoordinator.isInPipMode
         updateChromeTranslation(isChromeVisible, animate = false)
@@ -1184,15 +1233,16 @@ class GeckoPlatformView(
                 result.success(true)
             }
             "setChromeMetrics" -> {
-                val insetDp = (call.argument<Number>("bottomInset")?.toFloat() ?: 0f)
-                bottomInsetPx = (insetDp * geckoContext.resources.displayMetrics.density + 0.5f).toInt()
+                bottomInsetDp = (call.argument<Number>("bottomInset")?.toFloat() ?: 0f)
+                refreshDensityMetrics()
                 keyboardOpen = call.argument<Boolean>("keyboardOpen") ?: false
                 applyDynamicToolbarMetrics()
+                geckoView.requestLayout()
                 result.success(true)
             }
             "setFontSizeFactor" -> {
                 val factor = (call.argument<Number>("factor"))?.toFloat() ?: 1.0f
-                runtime?.settings?.fontSizeFactor = factor
+                applyFontSizeFactor(factor)
                 result.success(true)
             }
             "setDesktopMode" -> {

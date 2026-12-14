@@ -198,6 +198,8 @@ mixin _BrowserNavigationMixin
       unawaited(_saveActivePageAsPdf());
     } else if (action == BrowserMenuAction.printPage) {
       unawaited(_printActivePage());
+    } else if (action == BrowserMenuAction.share) {
+      _sharePage();
     } else if (action == BrowserMenuAction.addToHomeScreen) {
       unawaited(_addActivePageToHomeScreen());
     } else if (action == BrowserMenuAction.updateAvailable) {

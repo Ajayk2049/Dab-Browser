@@ -16,6 +16,7 @@ enum BrowserMenuAction {
   fullScreen(PhosphorIcons.arrowsOut, 'Full screen'),
   saveAsPdf(PhosphorIcons.filePdf, 'Save as PDF'),
   printPage(PhosphorIcons.printer, 'Print'),
+  share(PhosphorIcons.shareNetwork, 'Share'),
   addToHomeScreen(PhosphorIcons.appWindow, 'Add to Home screen'),
   history(PhosphorIcons.clockCounterClockwise, 'History'),
   bookmarks(PhosphorIcons.bookmarksSimple, 'Bookmarks'),
@@ -353,6 +354,7 @@ class _BrowserMenuCard extends StatelessWidget {
                 if (!isHome) ...[
                   _buildItem(BrowserMenuAction.saveAsPdf),
                   _buildItem(BrowserMenuAction.printPage),
+                  _buildItem(BrowserMenuAction.share),
                   _buildItem(BrowserMenuAction.addToHomeScreen),
                 ],
                 for (final a in const [

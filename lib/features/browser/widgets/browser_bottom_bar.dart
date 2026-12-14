@@ -3,6 +3,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../theme/tokens/app_radius.dart';
 import '../../../theme/tokens/app_spacing.dart';
 import '../../../theme/tokens/app_typography.dart';
+import '../../settings/services/app_version_service.dart';
 import 'browser_overflow_menu.dart';
 
 /// Floating/docked bottom action bar matching user layout specifications:
@@ -67,17 +68,7 @@ class BrowserBottomBar extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              // 1. Share button (left)
-              Expanded(
-                child: _BarItem(
-                  icon: PhosphorIcons.shareNetwork,
-                  label: 'Share',
-                  enabled: canShare,
-                  darkStyle: darkStyle,
-                  onTap: canShare ? onShare : null,
-                ),
-              ),
-              // 2. Home button (left)
+              // 1. Home button (left)
               Expanded(
                 child: _BarItem(
                   icon: PhosphorIcons.house,
@@ -114,27 +105,56 @@ class BrowserBottomBar extends StatelessWidget {
                   onTap: onNewTab,
                 ),
               ),
-              // 6. Menu button
+              // 5. Menu button
               Expanded(
-                child: onMenuAction != null
-                    ? BrowserMenuPopup(
-                        onSelected: onMenuAction!,
-                        canGoForward: canGoForward,
-                        isAppFullScreen: isAppFullScreen,
-                        isHome: isHome,
-                        isDesktopMode: isDesktopMode,
-                        child: _BarItem(
-                          icon: PhosphorIcons.list,
-                          label: 'Menu',
-                          darkStyle: darkStyle,
+                child: ListenableBuilder(
+                  listenable: AppVersionService.instance,
+                  builder: (context, _) {
+                    final hasUpdate = AppVersionService.instance.latestInfo?.updateAvailable ?? false;
+                    final menuIcon = Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Icon(
+                          PhosphorIcons.list,
+                          size: 21,
+                          color: darkStyle ? Colors.white : colorScheme.onSurface,
                         ),
-                      )
-                    : _BarItem(
-                        icon: PhosphorIcons.list,
-                        label: 'Menu',
-                        darkStyle: darkStyle,
-                        onTap: onMenu,
-                      ),
+                        if (hasUpdate)
+                          Positioned(
+                            right: -2,
+                            top: -2,
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFEF4444),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                    return onMenuAction != null
+                        ? BrowserMenuPopup(
+                            onSelected: onMenuAction!,
+                            canGoForward: canGoForward,
+                            isAppFullScreen: isAppFullScreen,
+                            isHome: isHome,
+                            isDesktopMode: isDesktopMode,
+                            child: _BarItem(
+                              customIcon: menuIcon,
+                              label: 'Menu',
+                              darkStyle: darkStyle,
+                            ),
+                          )
+                        : _BarItem(
+                            customIcon: menuIcon,
+                            label: 'Menu',
+                            darkStyle: darkStyle,
+                            onTap: onMenu,
+                          );
+                  },
+                ),
               ),
             ],
           ),
@@ -171,7 +191,6 @@ class _BarItem extends StatelessWidget {
   final IconData? icon;
   final Widget? customIcon;
   final String label;
-  final bool enabled;
   final bool isSelected;
   final bool darkStyle;
   final VoidCallback? onTap;
@@ -180,7 +199,6 @@ class _BarItem extends StatelessWidget {
     this.icon,
     this.customIcon,
     required this.label,
-    this.enabled = true,
     this.isSelected = false,
     this.darkStyle = false,
     this.onTap,
@@ -190,11 +208,9 @@ class _BarItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final baseVariant = darkStyle ? const Color(0xFFCBD5E1) : colorScheme.onSurfaceVariant;
-    final itemColor = !enabled
-        ? (darkStyle ? Colors.white38 : colorScheme.onSurface.withValues(alpha: 0.3))
-        : isSelected
-            ? (darkStyle ? Colors.white : colorScheme.primary)
-            : baseVariant;
+    final itemColor = isSelected
+        ? (darkStyle ? Colors.white : colorScheme.primary)
+        : baseVariant;
 
     final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.x1),

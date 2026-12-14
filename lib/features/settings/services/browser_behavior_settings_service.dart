@@ -33,12 +33,14 @@ class BrowserBehaviorSettingsService extends ChangeNotifier {
   AppLinksMode _appLinksMode = AppLinksMode.prompt;
   bool _backgroundPlayEnabled = false;
   bool _mediaControlsEnabled = true;
+  bool _preventHorizontalOverflow = true;
   bool _notificationsGranted = true;
   Future<void>? _initFuture;
 
   AppLinksMode get appLinksMode => _appLinksMode;
   bool get backgroundPlayEnabled => _backgroundPlayEnabled;
   bool get mediaControlsEnabled => _mediaControlsEnabled;
+  bool get preventHorizontalOverflow => _preventHorizontalOverflow;
   bool get pipEnabled => false;
   bool get notificationsGranted => _notificationsGranted;
 
@@ -52,6 +54,7 @@ class BrowserBehaviorSettingsService extends ChangeNotifier {
         _appLinksMode = AppLinksMode.fromKey(map['appLinksMode'] as String?);
         _backgroundPlayEnabled = map['backgroundPlayEnabled'] as bool? ?? false;
         _mediaControlsEnabled = map['mediaControlsEnabled'] as bool? ?? true;
+        _preventHorizontalOverflow = map['preventHorizontalOverflow'] as bool? ?? true;
         notifyListeners();
       }
       await refreshPermissionStatus();
@@ -80,6 +83,14 @@ class BrowserBehaviorSettingsService extends ChangeNotifier {
   Future<void> setMediaControlsEnabled(bool enabled) async {
     if (_mediaControlsEnabled == enabled) return;
     _mediaControlsEnabled = enabled;
+    notifyListeners();
+    await _syncToNative();
+    await _persist();
+  }
+
+  Future<void> setPreventHorizontalOverflow(bool enabled) async {
+    if (_preventHorizontalOverflow == enabled) return;
+    _preventHorizontalOverflow = enabled;
     notifyListeners();
     await _syncToNative();
     await _persist();
@@ -116,11 +127,13 @@ class BrowserBehaviorSettingsService extends ChangeNotifier {
     AppLinksMode? appLinksMode,
     bool? backgroundPlayEnabled,
     bool? mediaControlsEnabled,
+    bool? preventHorizontalOverflow,
     bool? notificationsGranted,
   }) {
     if (appLinksMode != null) _appLinksMode = appLinksMode;
     if (backgroundPlayEnabled != null) _backgroundPlayEnabled = backgroundPlayEnabled;
     if (mediaControlsEnabled != null) _mediaControlsEnabled = mediaControlsEnabled;
+    if (preventHorizontalOverflow != null) _preventHorizontalOverflow = preventHorizontalOverflow;
     if (notificationsGranted != null) _notificationsGranted = notificationsGranted;
     _initFuture = Future<void>.value();
     notifyListeners();
@@ -132,6 +145,7 @@ class BrowserBehaviorSettingsService extends ChangeNotifier {
         'appLinksMode': _appLinksMode.storageKey,
         'backgroundPlayEnabled': _backgroundPlayEnabled,
         'mediaControlsEnabled': _mediaControlsEnabled,
+        'preventHorizontalOverflow': _preventHorizontalOverflow,
         'pipEnabled': false,
       });
     } catch (_) {}
@@ -145,6 +159,7 @@ class BrowserBehaviorSettingsService extends ChangeNotifier {
           'appLinksMode': _appLinksMode.storageKey,
           'backgroundPlayEnabled': _backgroundPlayEnabled,
           'mediaControlsEnabled': _mediaControlsEnabled,
+          'preventHorizontalOverflow': _preventHorizontalOverflow,
           'pipEnabled': false,
         }),
       );

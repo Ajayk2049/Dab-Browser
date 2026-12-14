@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../services/app_update_installer.dart';
@@ -67,7 +69,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
       _loadingInfo = false;
       if (loaded.changelogs.isNotEmpty) _changelogs = loaded.changelogs;
     });
-    if (_changelogs.isEmpty) _fetchChangelogs();
+    if (_changelogs.isEmpty) unawaited(_fetchChangelogs());
   }
 
   Future<void> _fetchChangelogs() async {

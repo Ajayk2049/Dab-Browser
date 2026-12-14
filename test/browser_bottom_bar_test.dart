@@ -11,8 +11,7 @@ void main() {
   }
 
   group('BrowserBottomBar', () {
-    testWidgets('renders Share, Home, Downloads, Tabs, New Tab, Menu and responds to taps', (tester) async {
-      var shareTapped = false;
+    testWidgets('renders Home, Downloads, Tabs, New Tab, Menu and responds to taps', (tester) async {
       var homeTapped = false;
       var downloadsTapped = false;
       var tabsTapped = false;
@@ -22,8 +21,7 @@ void main() {
       await tester.pumpWidget(
         buildTestableWidget(
           BrowserBottomBar(
-            canShare: true,
-            onShare: () => shareTapped = true,
+            onShare: () {},
             onHome: () => homeTapped = true,
             onDownloads: () => downloadsTapped = true,
             tabCount: 3,
@@ -35,16 +33,13 @@ void main() {
       );
 
       expect(find.text('Forward'), findsNothing);
-      expect(find.text('Share'), findsOneWidget);
+      expect(find.text('Share'), findsNothing);
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Downloads'), findsOneWidget);
       expect(find.text('Tabs'), findsOneWidget);
       expect(find.text('New Tab'), findsOneWidget);
       expect(find.text('Menu'), findsOneWidget);
       expect(find.text('3'), findsOneWidget);
-
-      await tester.tap(find.text('Share'));
-      expect(shareTapped, isTrue);
 
       await tester.tap(find.text('Home'));
       expect(homeTapped, isTrue);
@@ -85,6 +80,7 @@ void main() {
       expect(find.text('History'), findsOneWidget);
       expect(find.text('Download Manager'), findsNothing);
       expect(find.text('Find in page'), findsOneWidget);
+      expect(find.text('Share'), findsOneWidget);
 
       // Forward is disabled when canGoForward is false
       await tester.tap(find.text('Forward'));
@@ -94,6 +90,12 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(selectedAction, BrowserMenuAction.settings);
+
+      await tester.tap(find.text('Menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Share'));
+      await tester.pumpAndSettle();
+      expect(selectedAction, BrowserMenuAction.share);
     });
 
     testWidgets('hides Desktop mode on Home and switches between Desktop mode and Mobile mode on webpages', (tester) async {

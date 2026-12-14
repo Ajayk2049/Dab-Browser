@@ -9,12 +9,15 @@ object BrowserBehaviorStore {
     @Volatile var backgroundPlayEnabled: Boolean = false
     @Volatile var mediaControlsEnabled: Boolean = true
     @Volatile var pipEnabled: Boolean = false
+    /** Clip accidental horizontal document overflow in Mobile mode. */
+    @Volatile var preventHorizontalOverflow: Boolean = true
 
     fun updateFromMap(map: Map<*, *>?) {
         if (map == null) return
         (map["appLinksMode"] as? String)?.let { appLinksMode = it }
         (map["backgroundPlayEnabled"] as? Boolean)?.let { backgroundPlayEnabled = it }
         (map["mediaControlsEnabled"] as? Boolean)?.let { mediaControlsEnabled = it }
+        (map["preventHorizontalOverflow"] as? Boolean)?.let { preventHorizontalOverflow = it }
         pipEnabled = false
         BrowserMediaCoordinator.onBehaviorSettingsChanged()
     }

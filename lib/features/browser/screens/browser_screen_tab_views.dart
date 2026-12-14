@@ -8,7 +8,12 @@ mixin _BrowserTabViewsMixin on
     _BrowserMediaMixin,
     _BrowserNavigationMixin,
     State<BrowserScreen> {
-  Widget _cachedTabView(BrowserTabSession tab, {bool keyboardOpen = false, double bottomInset = 0}) {
+  Widget _cachedTabView(
+    BrowserTabSession tab, {
+    bool keyboardOpen = false,
+    double bottomInset = 0,
+    double devicePixelRatio = 1.0,
+  }) {
     final isActive = tab.id == _activeTabId;
     final isHome = tab.isHome;
     final isInternal = tab.isInternalPage;
@@ -21,6 +26,7 @@ mixin _BrowserTabViewsMixin on
         !isInternal &&
         cached.isDesktopMode == tab.isDesktopMode &&
         cached.hasError == hasError &&
+        (isHome || (cached.devicePixelRatio - devicePixelRatio).abs() < 0.001) &&
         (!isHome ||
             (cached.keyboardOpen == keyboardOpen &&
                 cached.isFullScreen == _isFullScreen &&
@@ -28,7 +34,12 @@ mixin _BrowserTabViewsMixin on
       return cached.view;
     }
 
-    final view = _buildTabView(tab, keyboardOpen: keyboardOpen, bottomInset: bottomInset);
+    final view = _buildTabView(
+      tab,
+      keyboardOpen: keyboardOpen,
+      bottomInset: bottomInset,
+      devicePixelRatio: devicePixelRatio,
+    );
     _tabViewCache[tab.id] = _CachedTabView(
       view: view,
       isActive: isActive,
@@ -39,11 +50,17 @@ mixin _BrowserTabViewsMixin on
       keyboardOpen: keyboardOpen,
       isFullScreen: _isFullScreen,
       bottomInset: bottomInset,
+      devicePixelRatio: devicePixelRatio,
     );
     return view;
   }
 
-  Widget _buildTabView(BrowserTabSession tab, {bool keyboardOpen = false, double bottomInset = 0}) {
+  Widget _buildTabView(
+    BrowserTabSession tab, {
+    bool keyboardOpen = false,
+    double bottomInset = 0,
+    double devicePixelRatio = 1.0,
+  }) {
     if (tab.isInternalPage) {
       final isTablet = ResponsiveLayout.isTablet(context);
       final topPad = _topBarHeight + (isTablet ? TabletTabStrip.height : 0.0);
@@ -94,12 +111,13 @@ mixin _BrowserTabViewsMixin on
     }
     if (!tab.isLoaded) return SizedBox.shrink(key: ValueKey(tab.id));
     final isActive = tab.id == _activeTabId;
+    final dprKey = devicePixelRatio.toStringAsFixed(3);
     return Stack(
-      key: ValueKey(tab.id),
+      key: ValueKey('${tab.id}_$dprKey'),
       children: [
         RepaintBoundary(
           child: BrowserTabViewport(
-            key: ValueKey(tab.id),
+            key: ValueKey('${tab.id}_$dprKey'),
             tab: tab,
             isActive: isActive,
             onUrlChanged: _onUrlUpdated,

@@ -55,6 +55,10 @@ object GeckoRuntimeProvider {
             .extensionsProcessEnabled(true)
             .loginAutofillEnabled(true)
             .consoleOutput(false)
+            // Match Firefox default scaling: respect system font scale when Dab's
+            // Text size is at 100%, and allow pinch-to-zoom on all pages.
+            .automaticFontSizeAdjustment(true)
+            .forceUserScalableEnabled(true)
             .build()
 
         android.util.Log.i("GeckoPerf", "GeckoRuntime initialized at startup")
