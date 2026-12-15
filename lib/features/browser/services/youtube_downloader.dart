@@ -35,6 +35,13 @@ class YoutubeDownloader {
   static String? _cachedPot;
   static DateTime? _potAt;
 
+  static void invalidateSessionTokens() {
+    _cachedVisitor = null;
+    _visitorAt = null;
+    _cachedPot = null;
+    _potAt = null;
+  }
+
   /// Fetches cached `(visitorData, poToken)` on the root isolate before handing
   /// extraction/resolution off to a background isolate.
   static Future<({String visitorData, String? poToken})> fetchSessionTokens(String videoId) async {
@@ -127,11 +134,17 @@ class YoutubeDownloader {
     String videoItag,
     String? audioItag,
     String visitorData,
-    String? poToken,
-  ) async {
+    String? poToken, {
+    int startClientIndex = 0,
+  }) async {
     Object? lastErr;
     try {
-      final fmts = await _playerFormatsMultiClient(videoId, visitorData, poToken);
+      final fmts = await _playerFormatsMultiClient(
+        videoId,
+        visitorData,
+        poToken,
+        startClientIndex: startClientIndex,
+      );
       final picked = pickRaw(fmts, videoItag, audioItag);
       if (picked[0] != null) return picked;
     } catch (e) {
@@ -236,10 +249,14 @@ class YoutubeDownloader {
   static Future<List<Map<String, dynamic>>> _playerFormatsMultiClient(
     String videoId,
     String visitorData,
-    String? poToken,
-  ) async {
+    String? poToken, {
+    int startClientIndex = 0,
+  }) async {
+    final clients = _clients;
+    final offset = clients.isEmpty ? 0 : (startClientIndex % clients.length).abs();
     Object? lastErr;
-    for (final cfg in _clients) {
+    for (var i = 0; i < clients.length; i++) {
+      final cfg = clients[(offset + i) % clients.length];
       try {
         final list = await _fetchClientFormats(videoId, visitorData, poToken, cfg);
         if (list.isNotEmpty) return list;

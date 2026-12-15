@@ -455,6 +455,10 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread { result.success(files) }
                     }
                 }
+                "openDownloadedFile" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    result.success(DownloadShareHelper.openFile(this, path))
+                }
                 "shareFiles" -> {
                     val paths = call.argument<List<*>>("paths")?.mapNotNull { it as? String } ?: emptyList()
                     val title = call.argument<String>("title")

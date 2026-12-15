@@ -9,11 +9,13 @@ import '../models/torrent_inspection.dart';
 class TorrentFilesProgressCard extends StatelessWidget {
   final List<TorrentFileEntry> files;
   final bool isDark;
+  final ValueChanged<TorrentFileEntry>? onOpenFile;
 
   const TorrentFilesProgressCard({
     super.key,
     required this.files,
     required this.isDark,
+    this.onOpenFile,
   });
 
   @override
@@ -50,6 +52,7 @@ class TorrentFilesProgressCard extends StatelessWidget {
               file: files[i],
               colorScheme: colorScheme,
               trackBg: trackBg,
+              onOpen: onOpenFile == null ? null : () => onOpenFile!(files[i]),
             ),
           ],
         ],
@@ -62,11 +65,13 @@ class _FileProgressRow extends StatelessWidget {
   final TorrentFileEntry file;
   final ColorScheme colorScheme;
   final Color trackBg;
+  final VoidCallback? onOpen;
 
   const _FileProgressRow({
     required this.file,
     required this.colorScheme,
     required this.trackBg,
+    this.onOpen,
   });
 
   @override
@@ -75,57 +80,72 @@ class _FileProgressRow extends StatelessWidget {
     final sizeText =
         '${_formatBytes(file.downloadedBytes)} / ${_formatBytes(file.sizeBytes)}';
     final displayName = file.name.isNotEmpty ? file.name : file.path;
+    final canOpen = onOpen != null && file.isComplete;
 
     return Opacity(
       opacity: file.isSelected ? 1.0 : 0.55,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                file.isSelected ? PhosphorIcons.file : PhosphorIcons.prohibit,
-                size: 16,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.x2),
-              Expanded(
-                child: Text(
-                  displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodySm.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: canOpen ? onOpen : null,
+          borderRadius: BorderRadius.circular(AppRadius.m3Sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      file.isSelected ? PhosphorIcons.file : PhosphorIcons.prohibit,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.x2),
+                    Expanded(
+                      child: Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodySm.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.x2),
+                    Text(
+                      file.isSelected ? '$pct%' : 'Skipped',
+                      style: AppTypography.bodyXs.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: file.progress >= 1.0 ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (canOpen) ...[
+                      const SizedBox(width: 6),
+                      Icon(PhosphorIcons.arrowSquareOut, size: 14, color: colorScheme.primary),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: LinearProgressIndicator(
+                    value: file.isSelected ? file.progress : 0.0,
+                    minHeight: 5,
+                    backgroundColor: trackBg,
+                    color: colorScheme.primary,
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.x2),
-              Text(
-                file.isSelected ? '$pct%' : 'Skipped',
-                style: AppTypography.bodyXs.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: file.progress >= 1.0 ? colorScheme.primary : colorScheme.onSurfaceVariant,
+                const SizedBox(height: 4),
+                Text(
+                  sizeText,
+                  style: AppTypography.bodyXs.copyWith(color: colorScheme.onSurfaceVariant),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            child: LinearProgressIndicator(
-              value: file.isSelected ? file.progress : 0.0,
-              minHeight: 5,
-              backgroundColor: trackBg,
-              color: colorScheme.primary,
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            sizeText,
-            style: AppTypography.bodyXs.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-        ],
+        ),
       ),
     );
   }

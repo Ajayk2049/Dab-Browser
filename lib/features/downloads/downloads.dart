@@ -6,6 +6,7 @@ export 'services/download_preferences_service.dart';
 export 'services/download_service.dart';
 export 'utils/download_file_icons.dart';
 export 'utils/download_list_grouping.dart';
+export 'utils/download_open_helper.dart';
 export 'utils/duplicate_download_helper.dart';
 export 'utils/url_metadata_helper.dart';
 export 'widgets/add_download_dialog.dart';

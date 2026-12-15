@@ -6,6 +6,7 @@ import '../models/download_task.dart';
 import '../models/torrent_inspection.dart';
 import '../services/download_service.dart';
 import '../utils/download_list_grouping.dart';
+import '../utils/download_open_helper.dart';
 import '../widgets/delete_download_dialog.dart';
 import '../widgets/download_detail_components.dart';
 import '../widgets/download_share_modal.dart';
@@ -50,8 +51,27 @@ class _TorrentDetailsScreenState extends State<TorrentDetailsScreen> {
 
   Future<void> _refreshFileProgress() async {
     final files = await _service.getTorrentFileProgress(_task.id);
-    if (mounted && files.isNotEmpty) {
+    if (!mounted) return;
+    if (files.isNotEmpty) {
       setState(() => _files = files);
+      return;
+    }
+    if (_task.status == DownloadStatus.completed && _task.destinationPath.isNotEmpty) {
+      final diskFiles = await _service.listDownloadedFiles(_task.destinationPath);
+      if (!mounted || diskFiles.isEmpty) return;
+      final entries = <TorrentFileEntry>[
+        for (var i = 0; i < diskFiles.length; i++)
+          TorrentFileEntry(
+            index: i,
+            name: (diskFiles[i]['name'] as String? ?? '').trim(),
+            path: (diskFiles[i]['relativePath'] as String? ?? '').trim(),
+            absolutePath: (diskFiles[i]['path'] as String? ?? '').trim(),
+            sizeBytes: (diskFiles[i]['sizeBytes'] as num?)?.toInt() ?? 0,
+            downloadedBytes: (diskFiles[i]['sizeBytes'] as num?)?.toInt() ?? 0,
+            isSelected: true,
+          ),
+      ];
+      setState(() => _files = entries);
     }
   }
 
@@ -96,6 +116,11 @@ class _TorrentDetailsScreenState extends State<TorrentDetailsScreen> {
       currentLimitBytes: isUpload ? _task.uploadLimitBytesPerSec : _task.speedLimitBytesPerSec,
       isUpload: isUpload,
     );
+  }
+
+  Future<void> _openTorrentFile(TorrentFileEntry file) async {
+    if (!file.isComplete) return;
+    await DownloadOpenHelper.openFile(context, file.absolutePath);
   }
 
   @override
@@ -285,7 +310,11 @@ class _TorrentDetailsScreenState extends State<TorrentDetailsScreen> {
           if (_files.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 4.0),
-              child: TorrentFilesProgressCard(files: _files, isDark: isDark),
+              child: TorrentFilesProgressCard(
+                files: _files,
+                isDark: isDark,
+                onOpenFile: _openTorrentFile,
+              ),
             ),
           ],
           Padding(

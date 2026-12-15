@@ -7,6 +7,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.libtorrent4j.TorrentInfo
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -15,6 +17,7 @@ import java.util.concurrent.TimeUnit
  */
 object TorrentMetadataHelper {
     private const val MAX_TORRENT_BYTES = 20L * 1024L * 1024L
+    private val inFlightMagnetFetches = ConcurrentHashMap<String, CompletableFuture<File?>>()
 
     private val httpClient by lazy {
         OkHttpClient.Builder()
@@ -90,6 +93,51 @@ object TorrentMetadataHelper {
         return if (file.exists() && file.length() > 0L) file else null
     }
 
+    /**
+     * Returns any currently running background metadata fetch for this magnet
+     * so [TorrentEngine] can wait for it instead of adopting fetchMagnet's
+     * temporary libtorrent handle (which libtorrent removes once fetch finishes).
+     */
+    fun getInFlightMagnetFetch(magnetUrl: String): CompletableFuture<File?>? {
+        val hash = TorrentEngine.parseMagnet(magnetUrl).infoHash.lowercase().trim()
+        if (hash.length != 40) return null
+        return inFlightMagnetFetches[hash]
+    }
+
+    private fun fetchMagnetFileWithDedup(dir: File, magnetUrl: String, hash: String): File? {
+        val key = hash.takeIf { it.length == 40 } ?: return fetchMagnetOnce(dir, magnetUrl)
+        val created = CompletableFuture<File?>()
+        val existing = inFlightMagnetFetches.putIfAbsent(key, created)
+        if (existing != null) {
+            return runCatching { existing.get(25, TimeUnit.SECONDS) }.getOrNull()
+        }
+        var resultFile: File? = null
+        try {
+            resultFile = fetchMagnetOnce(dir, magnetUrl)
+        } finally {
+            inFlightMagnetFetches.remove(key, created)
+            created.complete(resultFile)
+        }
+        return resultFile
+    }
+
+    private fun fetchMagnetOnce(dir: File, magnetUrl: String): File? {
+        TorrentSessionManager.acquire()
+        return try {
+            val bytes = TorrentSessionManager.session.fetchMagnet(magnetUrl, 20, dir)
+            if (bytes == null || bytes.isEmpty()) return null
+            val ti = TorrentInfo.bdecode(bytes)
+            val hash = ti.infoHash().toHex().lowercase()
+            val out = File(dir, "magnet_$hash.torrent")
+            runCatching { out.writeBytes(bytes) }
+            if (out.exists() && out.length() > 0L) out else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            TorrentSessionManager.release()
+        }
+    }
+
     fun resolveTorrentInfo(
         context: Context,
         source: String,
@@ -117,27 +165,17 @@ object TorrentMetadataHelper {
             return fetchHttpTorrent(dir, trimmed, referer, extraHeaders)
         }
 
-        // 3. Magnet URI via cached metadata or live libtorrent DHT/peer fetch
+        // 3. Magnet URI via cached metadata or deduplicated libtorrent DHT/peer fetch
         if (trimmed.startsWith("magnet:", true)) {
             val existing = cachedMagnetFile(context, trimmed)
             if (existing != null) {
                 val cachedTi = runCatching { TorrentInfo(existing) }.getOrNull()
                 if (cachedTi != null) return cachedTi to existing
             }
-            TorrentSessionManager.acquire()
-            return try {
-                val bytes = TorrentSessionManager.session.fetchMagnet(trimmed, 20, dir)
-                if (bytes == null || bytes.isEmpty()) return null
-                val ti = TorrentInfo.bdecode(bytes)
-                val hash = ti.infoHash().toHex().lowercase()
-                val out = File(dir, "magnet_$hash.torrent")
-                runCatching { out.writeBytes(bytes) }
-                ti to out
-            } catch (_: Exception) {
-                null
-            } finally {
-                TorrentSessionManager.release()
-            }
+            val hash = TorrentEngine.parseMagnet(trimmed).infoHash.lowercase().trim()
+            val out = fetchMagnetFileWithDedup(dir, trimmed, hash) ?: return null
+            val ti = runCatching { TorrentInfo(out) }.getOrNull() ?: return null
+            return ti to out
         }
         return null
     }

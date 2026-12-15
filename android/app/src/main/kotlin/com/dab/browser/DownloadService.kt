@@ -283,7 +283,47 @@ class DownloadService : Service() {
 
     @Synchronized
     fun getTorrentFileProgress(taskId: String): List<Map<String, Any>> {
-        return activeTorrentEngines[taskId]?.getFileProgressSnapshot() ?: emptyList()
+        val active = activeTorrentEngines[taskId]?.getFileProgressSnapshot()
+        if (!active.isNullOrEmpty()) return active
+        val task = allTasks[taskId] ?: return emptyList()
+        if (!task.isTorrent || task.status != DownloadStatus.COMPLETED) return emptyList()
+        val target = File(task.destinationPath)
+        if (!target.exists()) return emptyList()
+        if (target.isFile) {
+            val length = target.length()
+            return listOf(
+                mapOf(
+                    "index" to 0,
+                    "name" to target.name,
+                    "path" to target.name,
+                    "absolutePath" to target.absolutePath,
+                    "sizeBytes" to length,
+                    "downloadedBytes" to length,
+                    "selected" to true
+                )
+            )
+        }
+        val baseDir = target.parentFile ?: target
+        val prefix = baseDir.absolutePath.trimEnd(File.separatorChar) + File.separatorChar
+        return target.walkTopDown()
+            .filter { f ->
+                val lower = f.name.lowercase(Locale.ROOT)
+                f.isFile && f.length() > 0L && !lower.endsWith(".part") && !lower.endsWith(".tmp")
+            }
+            .sortedBy { it.absolutePath.lowercase(Locale.ROOT) }
+            .mapIndexed { idx, f ->
+                val rel = f.absolutePath.removePrefix(prefix)
+                mapOf(
+                    "index" to idx,
+                    "name" to f.name,
+                    "path" to rel,
+                    "absolutePath" to f.absolutePath,
+                    "sizeBytes" to f.length(),
+                    "downloadedBytes" to f.length(),
+                    "selected" to true
+                )
+            }
+            .toList()
     }
 
     fun pauseDownload(taskId: String) {

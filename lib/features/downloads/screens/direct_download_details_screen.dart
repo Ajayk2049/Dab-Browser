@@ -6,6 +6,7 @@ import '../models/download_task.dart';
 import '../services/download_service.dart';
 import '../utils/download_file_icons.dart';
 import '../utils/download_list_grouping.dart';
+import '../utils/download_open_helper.dart';
 import '../widgets/delete_download_dialog.dart';
 import '../widgets/download_detail_components.dart';
 import '../widgets/download_share_modal.dart';
@@ -63,6 +64,11 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
 
   void _openSpeedLimitDialog() {
     SpeedLimitDialog.show(context, taskId: _task.id, currentLimitBytes: _task.speedLimitBytesPerSec);
+  }
+
+  Future<void> _openDownloadedFile() async {
+    if (_task.status != DownloadStatus.completed) return;
+    await DownloadOpenHelper.openFile(context, _task.destinationPath);
   }
 
   @override
@@ -145,53 +151,66 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
 
   Widget _buildHeroCard(Color cardBg, Color borderColor, Color fgColor, Color subColor, bool isDark) {
     final isDone = _task.status == DownloadStatus.completed;
-    return Container(
-      padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(16.0), border: Border.all(color: borderColor)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Material(
+      color: cardBg,
+      borderRadius: BorderRadius.circular(16.0),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: isDone ? _openDownloadedFile : null,
+        borderRadius: BorderRadius.circular(16.0),
+        child: Container(
+          padding: const EdgeInsets.all(16.0),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16.0), border: Border.all(color: borderColor)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 44, height: 44,
-                decoration: BoxDecoration(color: isDark ? const Color(0xFF1E2533) : const Color(0xFFF1F5F9), shape: BoxShape.circle),
-                child: Icon(resolveDownloadFileIcon(_task, _fileName()), size: 22, color: fgColor),
-              ),
-              const SizedBox(width: 12.0),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_fileName(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: fgColor)),
-                    const SizedBox(height: 3.0),
-                    Text('HTTPS • ${_task.fileSizeFormatted}', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w500, color: subColor)),
+              Row(
+                children: [
+                  Container(
+                    width: 44, height: 44,
+                    decoration: BoxDecoration(color: isDark ? const Color(0xFF1E2533) : const Color(0xFFF1F5F9), shape: BoxShape.circle),
+                    child: Icon(resolveDownloadFileIcon(_task, _fileName()), size: 22, color: fgColor),
+                  ),
+                  const SizedBox(width: 12.0),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_fileName(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: fgColor)),
+                        const SizedBox(height: 3.0),
+                        Text('HTTPS • ${_task.fileSizeFormatted}', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w500, color: subColor)),
+                      ],
+                    ),
+                  ),
+                  if (isDone) ...[
+                    const SizedBox(width: 8.0),
+                    Icon(PhosphorIcons.arrowSquareOut, size: 18, color: subColor),
                   ],
-                ),
+                ],
+              ),
+              const SizedBox(height: 16.0),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(_task.progressPercentage, style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w700, color: fgColor)),
+                  Text(DownloadDetailComponents.buildProgressSummary(_task), style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w500, color: subColor)),
+                ],
+              ),
+              const SizedBox(height: 8.0),
+              DownloadDetailComponents.buildProgressBar(progress: _task.progress, isDark: isDark),
+              const SizedBox(height: 16.0),
+              Row(
+                children: [
+                  DownloadDetailComponents.buildStatBox(isDone ? 'AVG SPEED' : 'SPEED', isDone ? _task.avgSpeedFormatted : _task.speedFormatted, fgColor, subColor, isDark),
+                  const SizedBox(width: 8.0),
+                  DownloadDetailComponents.buildStatBox('THREADS', '${_task.segmentsCount}', fgColor, subColor, isDark),
+                  const SizedBox(width: 8.0),
+                  DownloadDetailComponents.buildStatBox(isDone ? 'TIME TAKEN' : 'ETA', isDone ? _task.elapsedFormatted : _task.etaFormatted, fgColor, subColor, isDark),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 16.0),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(_task.progressPercentage, style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w700, color: fgColor)),
-              Text(DownloadDetailComponents.buildProgressSummary(_task), style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w500, color: subColor)),
-            ],
-          ),
-          const SizedBox(height: 8.0),
-          DownloadDetailComponents.buildProgressBar(progress: _task.progress, isDark: isDark),
-          const SizedBox(height: 16.0),
-          Row(
-            children: [
-              DownloadDetailComponents.buildStatBox(isDone ? 'AVG SPEED' : 'SPEED', isDone ? _task.avgSpeedFormatted : _task.speedFormatted, fgColor, subColor, isDark),
-              const SizedBox(width: 8.0),
-              DownloadDetailComponents.buildStatBox('THREADS', '${_task.segmentsCount}', fgColor, subColor, isDark),
-              const SizedBox(width: 8.0),
-              DownloadDetailComponents.buildStatBox(isDone ? 'TIME TAKEN' : 'ETA', isDone ? _task.elapsedFormatted : _task.etaFormatted, fgColor, subColor, isDark),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
