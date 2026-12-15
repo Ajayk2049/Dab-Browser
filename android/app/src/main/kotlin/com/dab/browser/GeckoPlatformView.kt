@@ -22,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.*
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 class GeckoPlatformView(
     context: Context,
@@ -39,6 +41,27 @@ class GeckoPlatformView(
             ".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4a", ".mp3", ".aac",
             ".wav", ".flac", ".ogg", ".opus", ".m3u8", ".ts"
         )
+
+        private val privateViews: MutableSet<GeckoPlatformView> =
+            Collections.newSetFromMap(ConcurrentHashMap())
+
+        /**
+         * Immediately removes every live private page surface from composition.
+         * Called from the notification action while the app may be stopped:
+         * Flutter cannot rebuild its tab tree until the activity resumes, so
+         * hiding the native views prevents the private page from flashing during
+         * the resume transition.
+         */
+        fun hideAllPrivateViews() {
+            for (view in privateViews) {
+                try {
+                    view.setContentVisible(false)
+                    view.session.setActive(false)
+                    view.session.close()
+                    view.geckoView.releaseSession()
+                } catch (_: Throwable) {}
+            }
+        }
     }
 
     private val geckoContext: Context = context
@@ -166,6 +189,7 @@ class GeckoPlatformView(
     private val resetInsecureBypassRunnable = Runnable { restoreInsecureSetting() }
 
     init {
+        if (isPrivateMode) privateViews.add(this)
         channel.setMethodCallHandler(this)
         setupPullToRefresh(creationParams)
         bottomInsetDp = (creationParams?.get("bottomInset") as? Number)?.toFloat() ?: 0f
@@ -1310,6 +1334,7 @@ class GeckoPlatformView(
     }
 
     override fun dispose() {
+        privateViews.remove(this)
         channel.setMethodCallHandler(null)
         restoreInsecureSetting()
         BrowserMediaCoordinator.unregister(this, session)

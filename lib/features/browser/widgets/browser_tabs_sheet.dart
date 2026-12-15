@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../theme/tokens/app_typography.dart';
@@ -36,8 +38,9 @@ class _BrowserTabsSheetState extends State<BrowserTabsSheet> {
   @override
   void initState() {
     super.initState();
-    _normalTabs = List.from(widget.normalTabs);
-    _privateTabs = List.from(widget.privateTabs);
+    // Newest tabs at the top; the first-opened tab ends up at the bottom.
+    _normalTabs = widget.normalTabs.reversed.toList();
+    _privateTabs = widget.privateTabs.reversed.toList();
     _seg = widget.initialSegment.clamp(0, 1);
   }
 
@@ -64,12 +67,12 @@ class _BrowserTabsSheetState extends State<BrowserTabsSheet> {
     final bg = dark || isPriv ? const Color(0xFF131620) : const Color(0xFFFFFFFF);
     final border = dark || isPriv ? const Color(0xFF1E2433) : const Color(0xFFE2E8F0);
     final handle = dark || isPriv ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+    // Keep one stable sheet height for empty, normal and private segments.
+    // Extra tabs scroll inside the fixed viewport instead of growing the sheet.
+    final sheetHeight = math.min(MediaQuery.sizeOf(context).height * 0.75, 420.0);
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: 380,
-        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
-      ),
+    return SizedBox(
+      height: sheetHeight,
       child: Container(
         decoration: BoxDecoration(
           color: bg,

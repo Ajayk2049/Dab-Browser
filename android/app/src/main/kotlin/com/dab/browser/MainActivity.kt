@@ -7,9 +7,14 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.*
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.autofill.AutofillManager
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -29,9 +34,70 @@ import java.util.concurrent.atomic.AtomicInteger
 class MainActivity : FlutterActivity() {
     companion object {
         const val EXTRA_RESOLVED_EXTERNAL_URL = "com.dab.browser.EXTRA_RESOLVED_EXTERNAL_URL"
+        const val ACTION_CLOSE_PRIVATE_TABS = "com.dab.browser.CLOSE_PRIVATE_TABS"
+        const val ACTION_NEW_TAB = "com.dab.browser.ACTION_NEW_TAB"
+        const val ACTION_NEW_PRIVATE_TAB = "com.dab.browser.ACTION_NEW_PRIVATE_TAB"
+        private const val PRIVATE_NOTIFICATION_ID = 9002
         private val nextRequestCode = AtomicInteger(4000)
         private val pendingActivityResults = ConcurrentHashMap<Int, (Int, Intent?) -> Unit>()
         private val pendingPermissionRequests = ConcurrentHashMap<Int, (Boolean) -> Unit>()
+
+        @Volatile
+        private var privateTabsChannel: MethodChannel? = null
+
+        @Volatile
+        private var activeActivity: MainActivity? = null
+
+        /**
+         * Handles the notification's close action without bringing the activity
+         * to the foreground. Only the already-running Flutter engine is told to
+         * drop its private tabs; if the engine is gone, the notification is
+         * simply cancelled.
+         */
+        fun closePrivateTabsFromNotification(context: Context) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(PRIVATE_NOTIFICATION_ID)
+            Handler(Looper.getMainLooper()).post {
+                // Flutter cannot render while the activity is stopped, so its
+                // last frame (and any live GeckoView surface) must be hidden
+                // immediately. Otherwise the private page is briefly visible
+                // again while the app resumes and rebuilds its tabs.
+                GeckoPlatformView.hideAllPrivateViews()
+                val activity = activeActivity
+                if (activity != null && !activity.isActivityResumed &&
+                    !activity.isFinishing && !activity.isDestroyed
+                ) {
+                    activity.showPrivateCloseMask()
+                }
+                val channel = privateTabsChannel
+                if (channel != null) {
+                    activity?.privateTabsCloseInFlight = true
+                    try {
+                        channel.invokeMethod("closeAllPrivateTabs", null, object : MethodChannel.Result {
+                            override fun success(result: Any?) {
+                                (activeActivity ?: activity)?.onPrivateTabsCloseCompleted()
+                            }
+
+                            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                                (activeActivity ?: activity)?.onPrivateTabsCloseCompleted()
+                            }
+
+                            override fun notImplemented() {
+                                (activeActivity ?: activity)?.onPrivateTabsCloseCompleted()
+                            }
+                        })
+                    } catch (_: Exception) {
+                        (activeActivity ?: activity)?.onPrivateTabsCloseCompleted()
+                    }
+                }
+            }
+        }
+
+        fun shortcutActionForIntent(intent: Intent?): String? = when (intent?.action) {
+            ACTION_NEW_TAB -> "new_tab"
+            ACTION_NEW_PRIVATE_TAB -> "new_private_tab"
+            else -> null
+        }
 
         fun extractIncomingIntentUrl(context: Context, intent: Intent?): String? {
             if (intent?.action != Intent.ACTION_VIEW) return null
@@ -96,6 +162,20 @@ class MainActivity : FlutterActivity() {
     private var downloaderChannel: MethodChannel? = null
     private var extensionManager: ExtensionManager? = null
     private var pendingExternalUrl: String? = null
+    private var pendingShortcutAction: String? = null
+    @Volatile private var isActivityResumed = false
+    @Volatile private var privateSessionActive = false
+    @Volatile private var flutterUiDisplayed = false
+    @Volatile private var dartUiFrameReady = false
+    @Volatile private var privateTabsCloseInFlight = false
+    private var privateCloseMask: View? = null
+    private val maskHandler = Handler(Looper.getMainLooper())
+    private var pendingMaskDismissRunnable: Runnable? = null
+    private val maskSafetyDismissRunnable = Runnable {
+        if (isActivityResumed && !privateTabsCloseInFlight) {
+            dismissPrivateCloseMask()
+        }
+    }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -116,6 +196,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeActivity = this
+        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            shortcutActionForIntent(intent)?.let { action ->
+                pendingShortcutAction = action
+                intent.action = null
+            }
+        }
         extractIncomingIntentUrl(applicationContext, intent)?.let { pendingExternalUrl = it }
     }
 
@@ -125,6 +212,7 @@ class MainActivity : FlutterActivity() {
         extensionManager = ExtensionManager(this, flutterEngine.dartExecutor.binaryMessenger)
 
         downloaderChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, methodChannelName)
+        privateTabsChannel = downloaderChannel
         downloaderChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "warmupGecko" -> {
@@ -397,6 +485,25 @@ class MainActivity : FlutterActivity() {
                     updatePrivateNotification(call.argument<Int>("count") ?: 0)
                     result.success(true)
                 }
+                "setPrivateSessionActive" -> {
+                    privateSessionActive = when (val args = call.arguments) {
+                        is Map<*, *> -> args["active"] as? Boolean ?: false
+                        is Boolean -> args
+                        else -> false
+                    }
+                    updatePrivateWindowSecurity()
+                    result.success(true)
+                }
+                "browserUiFrameReady" -> {
+                    // Ignore frame-ready signals emitted while the activity is
+                    // paused/stopped so a background tab close cannot remove the
+                    // privacy shield before the user reopens the app.
+                    if (isActivityResumed) {
+                        dartUiFrameReady = true
+                        tryDismissPrivateCloseMask()
+                    }
+                    result.success(true)
+                }
                 "setImmersiveSystemUi" -> {
                     applyImmersiveSystemUi(call.argument<Boolean>("enabled") ?: false)
                     result.success(true)
@@ -451,6 +558,11 @@ class MainActivity : FlutterActivity() {
                     val url = pendingExternalUrl
                     pendingExternalUrl = null
                     result.success(url)
+                }
+                "consumePendingShortcutAction" -> {
+                    val action = pendingShortcutAction
+                    pendingShortcutAction = null
+                    result.success(action)
                 }
                 "copyImageToClipboard" -> {
                     val url = call.argument<String>("url") ?: ""
@@ -526,13 +638,48 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        flutterUiDisplayed = true
+        tryDismissPrivateCloseMask()
+    }
+
+    override fun onFlutterUiNoLongerDisplayed() {
+        super.onFlutterUiNoLongerDisplayed()
+        flutterUiDisplayed = false
+    }
+
     override fun onResume() {
         super.onResume()
+        isActivityResumed = true
         Log.d("NavPerf", "MainActivity.onResume")
+        maskHandler.removeCallbacks(maskSafetyDismissRunnable)
+        if (privateCloseMask != null) {
+            // Safety net in case the Dart frame-ready signal never arrives.
+            maskHandler.postDelayed(maskSafetyDismissRunnable, 2000L)
+        }
         BrowserMediaCoordinator.onActivityResumed()
     }
 
+    override fun onUserLeaveHint() {
+        // Cover private content before the system snapshots/shrinks the window
+        // for the app switcher. The shield stays until Flutter's resumed frame.
+        if (privateSessionActive && !isChangingConfigurations) {
+            showPrivateCloseMask()
+            window.decorView.invalidate()
+        }
+        super.onUserLeaveHint()
+    }
+
     override fun onPause() {
+        isActivityResumed = false
+        dartUiFrameReady = false
+        maskHandler.removeCallbacks(maskSafetyDismissRunnable)
+        cancelPendingMaskDismiss()
+        if (privateSessionActive && !isChangingConfigurations) {
+            showPrivateCloseMask()
+            window.decorView.invalidate()
+        }
         super.onPause()
         Log.d("NavPerf", "MainActivity.onPause")
         BrowserMediaCoordinator.onActivityPaused()
@@ -548,9 +695,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         if (isBound) { unbindService(connection); isBound = false }
+        if (activeActivity === this) activeActivity = null
+        maskHandler.removeCallbacks(maskSafetyDismissRunnable)
+        cancelPendingMaskDismiss()
+        dismissPrivateCloseMask()
+        if (privateTabsChannel === downloaderChannel) privateTabsChannel = null
         downloaderChannel = null
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        nm?.cancel(9002)
+        nm?.cancel(PRIVATE_NOTIFICATION_ID)
         super.onDestroy()
     }
 
@@ -585,10 +737,28 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == "com.dab.browser.CLOSE_PRIVATE_TABS") {
-            downloaderChannel?.invokeMethod("closeAllPrivateTabs", null)
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            nm?.cancel(9002)
+        val shortcutAction = shortcutActionForIntent(intent)
+        if (shortcutAction != null) {
+            intent.action = null
+            pendingShortcutAction = shortcutAction
+            val ch = downloaderChannel
+            if (ch != null) {
+                // Keep the action pending unless Dart confirms it handled it
+                // (for example, BrowserScreen is not mounted during onboarding).
+                ch.invokeMethod("openShortcutAction", shortcutAction, object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (pendingShortcutAction == shortcutAction) pendingShortcutAction = null
+                    }
+
+                    override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
+
+                    override fun notImplemented() {}
+                })
+            }
+            return
+        }
+        if (intent.action == ACTION_CLOSE_PRIVATE_TABS) {
+            closePrivateTabsFromNotification(this)
             return
         }
         val incomingUrl = extractIncomingIntentUrl(applicationContext, intent)
@@ -619,6 +789,91 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun onPrivateTabsCloseCompleted() {
+        privateTabsCloseInFlight = false
+        tryDismissPrivateCloseMask()
+    }
+
+    private fun updatePrivateWindowSecurity() {
+        val protect = privateSessionActive || privateCloseMask != null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!protect)
+        } else {
+            if (protect) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+
+    private fun cancelPendingMaskDismiss() {
+        pendingMaskDismissRunnable?.let { maskHandler.removeCallbacks(it) }
+        pendingMaskDismissRunnable = null
+    }
+
+    private fun tryDismissPrivateCloseMask() {
+        if (privateCloseMask == null) return
+        if (!isActivityResumed || privateTabsCloseInFlight || !flutterUiDisplayed || !dartUiFrameReady) {
+            return
+        }
+        dismissPrivateCloseMask(delayMs = 50L)
+    }
+
+    /**
+     * Covers the stopped activity's last buffer while its Flutter state is
+     * updated in the background. Removed once Dart confirms the first frame
+     * without private tabs has been built.
+     */
+    private fun showPrivateCloseMask() {
+        cancelPendingMaskDismiss()
+        dartUiFrameReady = false
+        if (privateCloseMask != null) return
+        val root = window.decorView as? ViewGroup ?: return
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        // Private mode always uses the dark browsing canvas, regardless of the
+        // user's normal theme; otherwise match the light/dark canvas.
+        val shieldColor = if (privateSessionActive || night) "#0C0E14" else "#F8FAFC"
+        val mask = View(this).apply {
+            setBackgroundColor(Color.parseColor(shieldColor))
+            isClickable = true
+            isFocusable = false
+        }
+        root.addView(
+            mask,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        privateCloseMask = mask
+        updatePrivateWindowSecurity()
+    }
+
+    private fun dismissPrivateCloseMask(delayMs: Long = 0L) {
+        val mask = privateCloseMask ?: return
+        cancelPendingMaskDismiss()
+        val remove = Runnable {
+            pendingMaskDismissRunnable = null
+            if (delayMs > 0L && (!isActivityResumed || privateTabsCloseInFlight)) {
+                return@Runnable
+            }
+            if (privateCloseMask === mask) {
+                privateCloseMask = null
+                maskHandler.removeCallbacks(maskSafetyDismissRunnable)
+                (mask.parent as? ViewGroup)?.removeView(mask)
+                updatePrivateWindowSecurity()
+            }
+        }
+        if (delayMs > 0L) {
+            pendingMaskDismissRunnable = remove
+            maskHandler.postDelayed(remove, delayMs)
+        } else {
+            remove.run()
+        }
+    }
+
     /**
      * Flutter's SystemUiMode.edgeToEdge does not always clear a previous
      * immersiveSticky state on newer Android versions. Use the platform insets
@@ -644,12 +899,20 @@ class MainActivity : FlutterActivity() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) nm.createNotificationChannel(NotificationChannel("dab_private", "Private Browsing", NotificationManager.IMPORTANCE_LOW))
         if (count > 0) {
-            val pi = PendingIntent.getActivity(this, 9002, Intent(this, MainActivity::class.java).apply { action = "com.dab.browser.CLOSE_PRIVATE_TABS"; flags = Intent.FLAG_ACTIVITY_SINGLE_TOP }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val closeIntent = Intent(this, PrivateTabsActionReceiver::class.java).apply {
+                action = ACTION_CLOSE_PRIVATE_TABS
+            }
+            val pi = PendingIntent.getBroadcast(
+                this,
+                PRIVATE_NOTIFICATION_ID,
+                closeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val notif = NotificationCompat.Builder(this, "dab_private")
                 .setSmallIcon(android.R.drawable.ic_menu_close_clear_cancel).setContentTitle("Close all private tabs")
                 .setContentText("$count open • Touch to close and erase data").setOngoing(true).setContentIntent(pi).build()
-            nm.notify(9002, notif)
-        } else nm.cancel(9002)
+            nm.notify(PRIVATE_NOTIFICATION_ID, notif)
+        } else nm.cancel(PRIVATE_NOTIFICATION_ID)
     }
 
     @Suppress("DEPRECATION")

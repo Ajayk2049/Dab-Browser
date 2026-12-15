@@ -16,6 +16,7 @@ import 'features/settings/services/dns_settings_service.dart';
 import 'features/settings/services/homepage_settings_service.dart';
 import 'features/settings/services/search_engine_settings_service.dart';
 import 'features/settings/services/tab_settings_service.dart';
+import 'features/settings/services/update_cache.dart';
 import 'features/settings/services/web_extension_service.dart';
 
 void main() async {
@@ -49,6 +50,7 @@ void main() async {
       BrowserBehaviorSettingsService.instance.init(),
       DnsSettingsService.instance.init(),
       SitePermissionsService.instance.init(),
+      UpdateCache.instance.cleanupStaleArtifacts(),
       DownloadPreferencesService.instance.init().then((_) {
         DownloadService().setMaxConcurrentDownloads(DownloadPreferencesService.instance.maxConcurrent);
       }),

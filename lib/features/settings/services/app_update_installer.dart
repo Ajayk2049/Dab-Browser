@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
+import 'update_cache.dart';
 
 /// Metadata for a single APK asset attached to a GitHub release.
 class AppReleaseAsset {
@@ -125,13 +125,14 @@ class AppUpdateInstaller {
     void Function(int receivedBytes, int totalBytes)? onProgress,
     CancelToken? cancelToken,
   }) async {
-    final tempDir = await getTemporaryDirectory();
-    final updatesDir = Directory('${tempDir.path}${Platform.pathSeparator}updates');
-    if (!await updatesDir.exists()) {
-      await updatesDir.create(recursive: true);
-    }
+    final updatesDir = await UpdateCache.instance.updatesDirectory(create: true);
+    if (updatesDir == null) return null;
 
-    final safeName = asset.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    // Only one update APK is allowed in the cache. Any completed APK from an
+    // earlier release is removed before the new download starts.
+    await UpdateCache.instance.clearCachedApks(includeParts: false);
+
+    final safeName = UpdateCache.cacheFileName(asset.name, asset.downloadUrl);
     final targetPath = '${updatesDir.path}${Platform.pathSeparator}$safeName';
     final tmpPath = '$targetPath.part';
     final tmpFile = File(tmpPath);
@@ -171,6 +172,12 @@ class AppUpdateInstaller {
       dio.close(force: true);
     }
   }
+
+  Future<String?> cachedApkPath(AppReleaseAsset asset) => UpdateCache.instance.findCachedApk(
+        asset.name,
+        asset.sizeBytes,
+        downloadUrl: asset.downloadUrl,
+      );
 
   Future<AppUpdateInstallStatus> installDownloadedApk(
     String filePath, {

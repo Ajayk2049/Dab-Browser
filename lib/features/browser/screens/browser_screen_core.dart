@@ -23,6 +23,8 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
   Timer? _persistTabsTimer;
   bool _isPrivateMode = false, _isFindInPageVisible = false, _isFullScreen = false, _isAppFullScreen = false;
   bool _isChromeVisible = true, _isAddressBarFocused = false, _isTabsSheetOpen = false;
+  bool _sessionRestored = false;
+  String? _pendingShortcutAction;
   bool _isMenuOpen = false;
   bool _menuCardMounted = false;
   bool _menuPaintWarmup = false;
@@ -41,6 +43,19 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
 
   SearchEngine get _selectedEngine => SearchEngineSettingsService.instance.settings.defaultEngine;
   List<BrowserTabSession> get _activeTabs => _isPrivateMode ? _privateTabs : _normalTabs;
+
+  /// Keeps the native window shield in sync with the current tab pool.
+  void _updatePrivateMode(bool active) {
+    if (_isPrivateMode == active) return;
+    _isPrivateMode = active;
+    unawaited(_syncPrivateModeToNative(active));
+  }
+
+  Future<void> _syncPrivateModeToNative(bool active) async {
+    try {
+      await _channel.invokeMethod<void>('setPrivateSessionActive', {'active': active});
+    } catch (_) {}
+  }
   BrowserTabSession get _activeTab => _activeTabs.firstWhere(
         (t) => t.id == _activeTabId,
         orElse: () => _activeTabs.isNotEmpty ? _activeTabs.first : _createTab(_homeUrl, _isPrivateMode),

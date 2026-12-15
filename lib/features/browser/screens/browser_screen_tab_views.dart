@@ -135,7 +135,11 @@ mixin _BrowserTabViewsMixin on
             },
             onFullScreen: _setFullScreen,
             onChromeVisibilityChanged: _setChromeVisible,
-            onLoadingProgressChanged: (progress) => _loadProgressNotifier.value = progress,
+            onLoadingProgressChanged: (progress) {
+              // A disposed private tab can still deliver a queued progress
+              // event; only the active tab may drive the loading bar.
+              if (tab.id == _activeTabId) _loadProgressNotifier.value = progress;
+            },
             onNavigationSettled: _schedulePersistTabs,
             onAppLinkPrompt: _showAppLinkPrompt,
             onSync: () {

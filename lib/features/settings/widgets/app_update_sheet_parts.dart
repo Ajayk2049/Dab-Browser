@@ -206,7 +206,7 @@ class UpdateSheetActions extends StatelessWidget {
       primaryLabel = 'Retry';
       primaryAction = onStartInstall;
     } else if (phase == UpdateSheetPhase.ready && hasAsset) {
-      primaryLabel = 'Download & install';
+      primaryLabel = 'Update';
       primaryAction = onStartInstall;
     }
 

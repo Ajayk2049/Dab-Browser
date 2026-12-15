@@ -114,9 +114,13 @@ class _BrowserScreenState extends State<BrowserScreen>
       } else if (call.method == 'openExternalUrl') {
         final url = (call.arguments as String? ?? '').trim();
         if (url.isNotEmpty) _handleExternalUrl(url);
+      } else if (call.method == 'openShortcutAction') {
+        final action = (call.arguments as String? ?? '').trim();
+        if (action.isNotEmpty) _handleShortcutAction(action);
       }
     });
     unawaited(_consumePendingExternalUrl());
+    unawaited(_consumePendingShortcutAction());
     _genericMediaSub = MediaSnifferService.instance.genericStream.listen(_onGenericSniffedMedia);
     _removedMediaSub = MediaSnifferService.instance.removedUrlStream.listen(_onRemovedSniffedUrl);
     _youtubeMediaSub = MediaSnifferService.instance.stream.listen(_onSniffedMedia);
@@ -162,6 +166,14 @@ class _BrowserScreenState extends State<BrowserScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Native may be covering the window with a privacy shield while Dart was
+    // paused. Reveal it only after the first resumed frame has been built.
+    if (state == AppLifecycleState.resumed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_notifyBrowserUiFrameReady());
+      });
+      WidgetsBinding.instance.scheduleFrame();
+    }
     // Leaving a fullscreen video alive in the background returns the user to a
     // black, chrome-less window with hidden system bars. Exit it while the
     // session is still around so the resume path can restore normal UI.

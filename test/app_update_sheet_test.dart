@@ -42,12 +42,12 @@ void main() {
       expect(find.text('Update 1.0.1 (Build 2)'), findsOneWidget);
       expect(find.text('Dab_Browser_release_arm64-v8a.apk • 100.0 MB'), findsOneWidget);
       expect(find.textContaining('Fixed App Links'), findsOneWidget);
-      expect(find.text('Download & install'), findsOneWidget);
+      expect(find.text('Update'), findsOneWidget);
       expect(find.text('Later'), findsOneWidget);
 
       await tester.tap(find.text('Later'));
       await tester.pumpAndSettle();
-      expect(find.text('Download & install'), findsNothing);
+      expect(find.text('Update'), findsNothing);
     });
 
     testWidgets('shows Open release fallback when no APK asset matched', (tester) async {

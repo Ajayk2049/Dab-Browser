@@ -141,8 +141,10 @@ mixin _BrowserViewMixin on
                                 if (isTablet)
                                   TabletTabStrip(
                                     tabs: [
+                                      // The Explore & Discover start page is reachable from
+                                      // the Home button, so it is never shown/counted as a tab.
                                       for (final t in _activeTabs)
-                                        t.info(isActive: t.id == _activeTabId),
+                                        if (!t.isHome) t.info(isActive: t.id == _activeTabId),
                                     ],
                                     activeTabId: _activeTabId,
                                     isPrivate: _isPrivateMode,
@@ -155,7 +157,7 @@ mixin _BrowserViewMixin on
                                       if (targetPool.isEmpty) {
                                         _newTab(nextPrivate);
                                       } else {
-                                        setState(() => _isPrivateMode = nextPrivate);
+                                        setState(() => _updatePrivateMode(nextPrivate));
                                         _selectTab(targetPool.first.id);
                                       }
                                     },

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../../theme/tokens/app_spacing.dart';
@@ -38,6 +40,15 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadCachedApk());
+  }
+
+  Future<void> _loadCachedApk() async {
+    final asset = widget.info.matchedAsset;
+    if (asset == null) return;
+    final path = await AppUpdateInstaller.instance.cachedApkPath(asset);
+    if (!mounted || path == null) return;
+    setState(() => _downloadedPath = path);
   }
 
   @override
@@ -72,6 +83,16 @@ class _AppUpdateSheetState extends State<AppUpdateSheet> with WidgetsBindingObse
     if (!mounted) return;
     if (!allowed) {
       setState(() => _phase = UpdateSheetPhase.needsPermission);
+      return;
+    }
+
+    // Reuse a completed APK for this release (for example after the user
+    // cancelled Android's installer or previously granted install permission).
+    final cachedPath = _downloadedPath ?? await AppUpdateInstaller.instance.cachedApkPath(asset);
+    if (!mounted) return;
+    if (cachedPath != null) {
+      _downloadedPath = cachedPath;
+      await _installDownloaded(cachedPath);
       return;
     }
 

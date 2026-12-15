@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_new_tab_short">New tab</string>
+    <string name="shortcut_new_tab_long">Open a new tab</string>
+    <string name="shortcut_new_private_tab_short">New private tab</string>
+    <string name="shortcut_new_private_tab_long">Browse privately in a new tab</string>
+</resources>

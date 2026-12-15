@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'app_update_installer.dart';
+import 'update_cache.dart';
 
 /// Changelog entry for a single published GitHub release.
 class ReleaseChangelogEntry {
@@ -189,12 +190,31 @@ class AppVersionService extends ChangeNotifier {
       if (!info.latestCheckFailed) {
         _backgroundTimer?.cancel();
         _backgroundTimer = null;
+        unawaited(_cleanupUpdateCache(info, matchedAsset));
       }
       return info;
     } finally {
       _isChecking = false;
       notifyListeners();
     }
+  }
+
+  /// Keeps the APK for the currently offered release so a failed/cancelled
+  /// install can be retried without downloading again. Once the installed app
+  /// is up to date, every cached update APK is removed.
+  Future<void> _cleanupUpdateCache(AppVersionInfo info, AppReleaseAsset? asset) async {
+    String? keepPath;
+    if (info.updateAvailable && asset != null) {
+      keepPath = await UpdateCache.instance.findCachedApk(
+        asset.name,
+        asset.sizeBytes,
+        downloadUrl: asset.downloadUrl,
+      );
+    }
+    await UpdateCache.instance.clearCachedApks(
+      keepPath: keepPath,
+      includeParts: !info.updateAvailable,
+    );
   }
 
   Future<(String, int, List<String>)> _readInstalledVersion() async {

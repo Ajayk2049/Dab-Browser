@@ -21,6 +21,28 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     }
   }
 
+  Future<void> _consumePendingShortcutAction() async {
+    try {
+      final action = await _channel.invokeMethod<String>('consumePendingShortcutAction');
+      if (action != null && action.isNotEmpty) _handleShortcutAction(action);
+    } catch (_) {}
+  }
+
+  void _handleShortcutAction(String action) {
+    if (!_sessionRestored) {
+      _pendingShortcutAction = action;
+      return;
+    }
+    switch (action) {
+      case 'new_tab':
+        _newTab(false, true);
+        break;
+      case 'new_private_tab':
+        _newTab(true, true);
+        break;
+    }
+  }
+
   Future<void> _initAndRestoreSession() async {
     await Future.wait([
       HomepageSettingsService.instance.init(),
@@ -74,7 +96,13 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         }
       }
       _activeTab.isLoaded = true;
+      _sessionRestored = true;
     });
+    final pendingAction = _pendingShortcutAction;
+    if (pendingAction != null) {
+      _pendingShortcutAction = null;
+      _handleShortcutAction(pendingAction);
+    }
   }
 
   void _selectTab(String id, [bool? isPrivate]) {
@@ -85,7 +113,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     final oldTab = _activeTab;
     _lastCheckedVideoId = null;
     setState(() {
-      if (isPrivate != null) _isPrivateMode = isPrivate;
+      if (isPrivate != null) _updatePrivateMode(isPrivate);
       _activeTabId = id;
       _activeTab
         ..isLoaded = true
@@ -111,7 +139,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     _lastCheckedVideoId = null;
     setState(() {
       final priv = isPrivate ?? _isPrivateMode;
-      _isPrivateMode = priv;
+      _updatePrivateMode(priv);
       final pool = priv ? _privateTabs : _normalTabs;
       final existingHome = pool.cast<BrowserTabSession?>().firstWhere((t) => t?.isHome ?? false, orElse: () => null);
       _activeTabId = (existingHome ?? _createTab(_homeUrl, priv)).id;
@@ -138,7 +166,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     _lastCheckedVideoId = null;
     final priv = isPrivate ?? _isPrivateMode;
     setState(() {
-      _isPrivateMode = priv;
+      _updatePrivateMode(priv);
       final tab = _createTab(url, priv, isDesktopMode)..isLoaded = true;
       _activeTabId = tab.id;
       _urlController.text = url;
@@ -153,6 +181,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
   void _closeTab(String id, [bool? isPrivate]) {
     _lastCheckedVideoId = null;
     RecentlyClosedTab? closedRecord;
+    final wasActiveClose = id == _activeTabId;
     setState(() {
       final priv = isPrivate ?? _isPrivateMode;
       final pool = priv ? _privateTabs : _normalTabs;
@@ -167,16 +196,20 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         );
       }
       if (priv) _notifyPrivateCount();
-      if (pool.isEmpty) {
-        if (priv) {
-          _isPrivateMode = false;
-          if (_normalTabs.isEmpty) _createTab();
-          _activeTabId = _normalTabs.last.id;
-        } else {
+      if (priv && pool.isEmpty && _isPrivateMode) {
+        // Closing the last private tab leaves private mode.
+        _updatePrivateMode(false);
+        if (_normalTabs.isEmpty) _createTab();
+        _activeTabId = _normalTabs.last.id;
+      } else if (priv == _isPrivateMode && (wasActiveClose || !pool.any((t) => t.id == _activeTabId))) {
+        // Only touch the active tab when the closed tab belongs to the
+        // active pool; closing a background tab from the other pool must not
+        // steal the active tab id or switch modes.
+        if (pool.isEmpty) {
           _activeTabId = _createTab().id;
+        } else {
+          _activeTabId = pool[idx < pool.length ? idx : pool.length - 1].id;
         }
-      } else if (_activeTabId == id) {
-        _activeTabId = pool[idx < pool.length ? idx : pool.length - 1].id;
       }
       _urlController.text = _activeTab.isHome ? '' : _activeTab.url;
       _detectedMedia.clear();
@@ -210,18 +243,40 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
   }
 
   void _closeAllPrivateTabs() {
+    _lastCheckedVideoId = null;
     setState(() {
       _privateTabs.clear();
       _notifyPrivateCount();
       if (_isPrivateMode) {
-        _isPrivateMode = false;
+        _updatePrivateMode(false);
         if (_normalTabs.isEmpty) _createTab();
         _activeTabId = _normalTabs.last.id;
+        _activeTab.isLoaded = true;
         _urlController.text = _activeTab.isHome ? '' : _activeTab.url;
       }
+      _detectedMedia.clear();
     });
+    // The removed private tab may have been mid-load; do not let its last
+    // progress value keep the loading bar visible over the normal tab.
+    _syncLoadProgress();
     _pruneTabViewCache();
     _setChromeVisible(true);
+    // Only dismiss the native privacy mask immediately if the activity is
+    // currently resumed. When closed from the notification while minimized,
+    // Flutter's background frame callback still runs before the surface is
+    // recreated; leave the mask in place until AppLifecycleState.resumed.
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_notifyBrowserUiFrameReady());
+      });
+    }
+  }
+
+  Future<void> _notifyBrowserUiFrameReady() async {
+    try {
+      await _channel.invokeMethod<void>('browserUiFrameReady');
+    } catch (_) {}
   }
 
   Future<void> _openTabsSheet() async {

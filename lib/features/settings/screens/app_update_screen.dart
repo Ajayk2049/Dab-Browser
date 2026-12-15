@@ -39,11 +39,22 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
     _info = widget.initialInfo;
     if (_info == null) {
       _fetchUpdateInfo();
-    } else if (_info!.changelogs.isNotEmpty) {
-      _changelogs = _info!.changelogs;
     } else {
-      _fetchChangelogs();
+      unawaited(_loadCachedApk());
+      if (_info!.changelogs.isNotEmpty) {
+        _changelogs = _info!.changelogs;
+      } else {
+        _fetchChangelogs();
+      }
     }
+  }
+
+  Future<void> _loadCachedApk() async {
+    final asset = _info?.matchedAsset;
+    if (asset == null) return;
+    final path = await AppUpdateInstaller.instance.cachedApkPath(asset);
+    if (!mounted || path == null) return;
+    setState(() => _downloadedPath = path);
   }
 
   @override
@@ -69,6 +80,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
       _loadingInfo = false;
       if (loaded.changelogs.isNotEmpty) _changelogs = loaded.changelogs;
     });
+    unawaited(_loadCachedApk());
     if (_changelogs.isEmpty) unawaited(_fetchChangelogs());
   }
 
@@ -99,6 +111,16 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
     if (!mounted) return;
     if (!allowed) {
       setState(() => _phase = UpdateSheetPhase.needsPermission);
+      return;
+    }
+
+    // Reuse a completed APK for this release (for example after the user
+    // cancelled Android's installer or previously granted install permission).
+    final cachedPath = _downloadedPath ?? await AppUpdateInstaller.instance.cachedApkPath(asset);
+    if (!mounted) return;
+    if (cachedPath != null) {
+      _downloadedPath = cachedPath;
+      await _installDownloaded(cachedPath);
       return;
     }
 
