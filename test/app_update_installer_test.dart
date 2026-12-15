@@ -50,6 +50,34 @@ void main() {
       expect(fallback?.name, 'Dab_Browser_release_universal.apk');
     });
 
+    test('stable and beta channels never select each other\'s APK', () {
+      final channelAssets = [
+        AppReleaseAsset.fromGitHubJson({
+          'name': 'Dab_Browser_release_arm64-v8a.apk',
+          'browser_download_url': 'https://example.com/stable/arm64.apk',
+          'size': 1,
+        })!,
+        AppReleaseAsset.fromGitHubJson({
+          'name': 'Dab_Browser_Beta_release_arm64-v8a.apk',
+          'browser_download_url': 'https://example.com/beta/arm64.apk',
+          'size': 1,
+        })!,
+      ];
+
+      expect(
+        AppUpdateInstaller.selectBestAsset(channelAssets, ['arm64-v8a'])?.name,
+        'Dab_Browser_release_arm64-v8a.apk',
+      );
+      expect(
+        AppUpdateInstaller.selectBestAsset(
+          channelAssets,
+          ['arm64-v8a'],
+          betaChannel: true,
+        )?.name,
+        'Dab_Browser_Beta_release_arm64-v8a.apk',
+      );
+    });
+
     test('32-bit x86 does not match an x86_64 asset', () {
       final onlyX86 = [
         AppReleaseAsset.fromGitHubJson({
@@ -78,6 +106,7 @@ void main() {
       expect(AppUpdateInstallStatus.fromNativeCode('NEEDS_PERMISSION'), AppUpdateInstallStatus.needsPermission);
       expect(AppUpdateInstallStatus.fromNativeCode('SHA256_MISMATCH'), AppUpdateInstallStatus.sha256Mismatch);
       expect(AppUpdateInstallStatus.fromNativeCode('FILE_NOT_FOUND'), AppUpdateInstallStatus.fileNotFound);
+      expect(AppUpdateInstallStatus.fromNativeCode('PACKAGE_MISMATCH'), AppUpdateInstallStatus.packageMismatch);
       expect(AppUpdateInstallStatus.fromNativeCode('OTHER'), AppUpdateInstallStatus.installError);
     });
 
@@ -86,6 +115,16 @@ void main() {
       expect(info.installedLabel, 'Version 1.0.0 (Build 1)');
       expect(info.matchedAsset, isNull);
       expect(info.supportedAbis, isEmpty);
+      expect(info.isBeta, isFalse);
+    });
+
+    test('beta package metadata is detected', () {
+      const info = AppVersionInfo(
+        versionName: '1.0.6-beta',
+        buildNumber: 7,
+        packageName: 'com.dab.browser.beta',
+      );
+      expect(info.isBeta, isTrue);
     });
   });
 }

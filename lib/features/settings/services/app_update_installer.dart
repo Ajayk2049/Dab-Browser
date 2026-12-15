@@ -43,6 +43,7 @@ enum AppUpdateInstallStatus {
   sha256Mismatch,
   fileNotFound,
   downloadFailed,
+  packageMismatch,
   installError;
 
   static AppUpdateInstallStatus fromNativeCode(String? code) {
@@ -55,6 +56,8 @@ enum AppUpdateInstallStatus {
         return AppUpdateInstallStatus.sha256Mismatch;
       case 'FILE_NOT_FOUND':
         return AppUpdateInstallStatus.fileNotFound;
+      case 'PACKAGE_MISMATCH':
+        return AppUpdateInstallStatus.packageMismatch;
       default:
         return AppUpdateInstallStatus.installError;
     }
@@ -74,9 +77,13 @@ class AppUpdateInstaller {
   /// Selects the best APK asset matching [supportedAbis], falling back to a universal APK.
   static AppReleaseAsset? selectBestAsset(
     List<AppReleaseAsset> assets,
-    List<String> supportedAbis,
-  ) {
-    final apks = assets.where((a) => a.name.toLowerCase().endsWith('.apk')).toList();
+    List<String> supportedAbis, {
+    bool betaChannel = false,
+  }) {
+    final apks = assets.where((a) {
+      final lower = a.name.toLowerCase();
+      return lower.endsWith('.apk') && lower.contains('beta') == betaChannel;
+    }).toList();
     if (apks.isEmpty) return null;
 
     for (final abi in supportedAbis) {

@@ -26,6 +26,7 @@ class AppVersionInfo {
   final String versionName;
   final int buildNumber;
   final List<String> supportedAbis;
+  final String packageName;
   final String? latestVersion;
   final int? latestBuild;
   final bool updateAvailable;
@@ -39,6 +40,7 @@ class AppVersionInfo {
     required this.versionName,
     required this.buildNumber,
     this.supportedAbis = const [],
+    this.packageName = '',
     this.latestVersion,
     this.latestBuild,
     this.updateAvailable = false,
@@ -48,6 +50,8 @@ class AppVersionInfo {
     this.matchedAsset,
     this.changelogs = const [],
   });
+
+  bool get isBeta => packageName.endsWith('.beta');
 
   /// Example: `Version 1.0.0`.
   String get shortInstalledLabel =>
@@ -155,8 +159,14 @@ class AppVersionService extends ChangeNotifier {
   Future<AppVersionInfo> _load(void Function(AppVersionInfo installed)? onInstalled) async {
     _isChecking = true;
     try {
-      final (versionName, buildNumber, supportedAbis) = await _readInstalledVersion();
-      final installedOnly = AppVersionInfo(versionName: versionName, buildNumber: buildNumber, supportedAbis: supportedAbis);
+      final (versionName, buildNumber, supportedAbis, packageName) =
+          await _readInstalledVersion();
+      final installedOnly = AppVersionInfo(
+        versionName: versionName,
+        buildNumber: buildNumber,
+        supportedAbis: supportedAbis,
+        packageName: packageName,
+      );
       onInstalled?.call(installedOnly);
       if (_cached == null) {
         _cached = installedOnly;
@@ -171,12 +181,19 @@ class AppVersionService extends ChangeNotifier {
         updateAvailable = comparison > 0 || (comparison == 0 && latestBuildNumber != null && latestBuildNumber > buildNumber);
       }
 
-      final matchedAsset = latest == null ? null : AppUpdateInstaller.selectBestAsset(latest.assets, supportedAbis);
+      final matchedAsset = latest == null
+          ? null
+          : AppUpdateInstaller.selectBestAsset(
+              latest.assets,
+              supportedAbis,
+              betaChannel: packageName.endsWith('.beta'),
+            );
 
       final info = AppVersionInfo(
         versionName: versionName,
         buildNumber: buildNumber,
         supportedAbis: supportedAbis,
+        packageName: packageName,
         latestVersion: latest?.version,
         latestBuild: latest?.buildNumber,
         updateAvailable: updateAvailable,
@@ -217,20 +234,21 @@ class AppVersionService extends ChangeNotifier {
     );
   }
 
-  Future<(String, int, List<String>)> _readInstalledVersion() async {
+  Future<(String, int, List<String>, String)> _readInstalledVersion() async {
     try {
       final res = await _channel.invokeMapMethod<String, dynamic>(
         'getAppVersionInfo',
       );
       final version = (res?['versionName'] as String? ?? '').trim();
       final build = (res?['versionCode'] as num?)?.toInt() ?? 0;
+      final packageName = (res?['packageName'] as String? ?? '').trim();
       final rawAbis = res?['supportedAbis'];
       final abis = rawAbis is List
           ? rawAbis.whereType<String>().where((e) => e.isNotEmpty).toList()
           : const <String>[];
-      if (version.isNotEmpty) return (version, build, abis);
+      if (version.isNotEmpty) return (version, build, abis, packageName);
     } catch (_) {}
-    return ('', 0, const <String>[]);
+    return ('', 0, const <String>[], '');
   }
 
   Future<_RemoteReleaseMeta?> _readLatestPublishedVersion() async {
@@ -359,7 +377,10 @@ class AppVersionService extends ChangeNotifier {
   }
 
   String _normalizeVersion(String version) {
-    final parts = version.split('.');
+    // Installed beta builds report a version like `1.0.6-beta`; strip channel
+    // suffixes so comparison stays against the numeric release version.
+    final cleaned = version.trim().split(RegExp(r'[-+]')).first;
+    final parts = cleaned.split('.');
     while (parts.length < 3) { parts.add('0'); }
     return parts.take(3).join('.');
   }

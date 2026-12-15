@@ -536,7 +536,15 @@ class MainActivity : FlutterActivity() {
                                     runCatching { file.delete() }
                                     result.success("SHA256_MISMATCH")
                                 } else {
-                                    result.success(AppUpdateInstaller.launchInstaller(this@MainActivity, file))
+                                    val apkPackage = packageManager
+                                        .getPackageArchiveInfo(file.absolutePath, 0)
+                                        ?.packageName
+                                    if (apkPackage != null && apkPackage != packageName) {
+                                        runCatching { file.delete() }
+                                        result.success("PACKAGE_MISMATCH")
+                                    } else {
+                                        result.success(AppUpdateInstaller.launchInstaller(this@MainActivity, file))
+                                    }
                                 }
                             }
                         }

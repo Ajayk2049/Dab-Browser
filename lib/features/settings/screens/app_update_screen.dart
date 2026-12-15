@@ -186,6 +186,13 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
           _errorMessage = 'Downloaded APK could not be read.';
         });
         break;
+      case AppUpdateInstallStatus.packageMismatch:
+        setState(() {
+          _downloadedPath = null;
+          _phase = UpdateSheetPhase.error;
+          _errorMessage = 'This update belongs to a different Dab Browser edition.';
+        });
+        break;
       case AppUpdateInstallStatus.downloadFailed:
       case AppUpdateInstallStatus.installError:
         setState(() {

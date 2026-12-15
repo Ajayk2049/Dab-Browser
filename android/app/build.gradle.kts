@@ -17,6 +17,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = "com.dab.browser"
         // GeckoView requires minimum SDK 24
@@ -24,6 +28,20 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        create("stable") {
+            dimension = "channel"
+            resValue("string", "app_name", "Dab Browser")
+        }
+        create("beta") {
+            dimension = "channel"
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            resValue("string", "app_name", "Dab Browser Beta")
+        }
     }
 
     val keystoreProperties = Properties()
@@ -80,12 +98,15 @@ android {
     }
 
     applicationVariants.all {
-        val variantName = name
+        val isBeta = name.contains("beta", ignoreCase = true)
+        val isRelease = name.contains("release", ignoreCase = true)
+        val releaseChannel = if (isBeta) "Dab_Browser_Beta" else "Dab_Browser"
+        val buildTypeName = if (isRelease) "release" else "debug"
         outputs.all {
             val abi = filters.find { it.filterType == com.android.build.OutputFile.ABI }?.identifier
             val suffix = if (abi != null) "_$abi" else ""
             (this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl)?.outputFileName =
-                "Dab_Browser_${variantName}${suffix}.apk"
+                "${releaseChannel}_${buildTypeName}${suffix}.apk"
         }
     }
 }
