@@ -398,23 +398,41 @@ class _BrowserMenuCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x3),
           child: Row(
             children: [
-              if (action == BrowserMenuAction.updateAvailable) ...[
-                const _BlinkingRedDot(),
-                const SizedBox(width: AppSpacing.x2),
-              ] else ...[
-                Icon(icon, size: 20, color: iconColor),
-                const SizedBox(width: AppSpacing.x3),
-              ],
+              Icon(icon, size: 20, color: iconColor),
+              const SizedBox(width: AppSpacing.x3),
               Expanded(
-                child: Text(
-                  label,
-                  style: AppTypography.bodyMd.copyWith(
-                    fontWeight: FontWeight.w500,
-                    color: textColor,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: action == BrowserMenuAction.updateAvailable
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              label,
+                              style: AppTypography.bodyMd.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: textColor,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Transform.translate(
+                            offset: const Offset(0, -1),
+                            child: const _BlinkingRedDot(),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        label,
+                        style: AppTypography.bodyMd.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: textColor,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
             ],
           ),
