@@ -29,154 +29,153 @@ class ToolbarPositionStepView extends StatelessWidget {
         children: [
           OnboardingHeaderBar(title: 'Toolbar position', isDark: isDark),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight - 40),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.00,
+                    end: 0.36,
+                    offsetY: 12,
+                    beginScale: 0.96,
+                    child: Text(
+                      'STEP 4 OF 5',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: muted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.08,
+                    end: 0.48,
+                    offsetY: 18,
+                    beginScale: 0.94,
+                    child: Text(
+                      'Where should your bar live?',
+                      style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: fg),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.14,
+                    end: 0.54,
+                    offsetY: 14,
+                    beginScale: 0.96,
+                    child: Text(
+                      'Keep controls close to your thumb or at the top of the screen.',
+                      style: TextStyle(fontSize: 13.5, height: 1.4, color: muted),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.18,
+                    end: 0.60,
+                    offsetY: 16,
+                    beginScale: 0.92,
+                    child: Center(
+                      child: _ToolbarPreviewFrame(
+                        isDark: isDark,
+                        isBottom: selectedPosition == ToolbarPosition.bottom,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.28,
+                    end: 0.70,
+                    offsetY: 18,
+                    beginScale: 0.95,
+                    child: OnboardingSectionCard(
+                      isDark: isDark,
                       children: [
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.00,
-                          end: 0.36,
-                          offsetY: 12,
-                          beginScale: 0.96,
-                          child: Text(
-                            'STEP 4 OF 5',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.9,
-                              color: muted,
-                            ),
-                          ),
+                        _PositionOptionRow(
+                          icon: PhosphorIcons.alignBottom,
+                          title: 'Bottom (Recommended)',
+                          subtitle: 'Easy one-handed reach',
+                          isSelected: selectedPosition == ToolbarPosition.bottom,
+                          isDark: isDark,
+                          onTap: () => onSelectPosition(ToolbarPosition.bottom),
                         ),
-                        const SizedBox(height: 12),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.08,
-                          end: 0.48,
-                          offsetY: 18,
-                          beginScale: 0.94,
-                          child: Text(
-                            'Where should your bar live?',
-                            style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: fg),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.14,
-                          end: 0.54,
-                          offsetY: 14,
-                          beginScale: 0.96,
-                          child: Text(
-                            'Keep controls close to your thumb or at the top of the screen.',
-                            style: TextStyle(fontSize: 13.5, height: 1.4, color: muted),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.18,
-                          end: 0.60,
-                          offsetY: 16,
-                          beginScale: 0.92,
-                          child: Center(
-                            child: _ToolbarPreviewFrame(
-                              isDark: isDark,
-                              isBottom: selectedPosition == ToolbarPosition.bottom,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.28,
-                          end: 0.70,
-                          offsetY: 18,
-                          beginScale: 0.95,
-                          child: OnboardingSectionCard(
-                            isDark: isDark,
-                            children: [
-                              _PositionOptionRow(
-                                icon: PhosphorIcons.alignBottom,
-                                title: 'Bottom (Recommended)',
-                                subtitle: 'Easy one-handed reach',
-                                isSelected: selectedPosition == ToolbarPosition.bottom,
-                                isDark: isDark,
-                                onTap: () => onSelectPosition(ToolbarPosition.bottom),
-                              ),
-                              _PositionOptionRow(
-                                icon: PhosphorIcons.alignTop,
-                                title: 'Top',
-                                subtitle: 'Classic browser layout',
-                                isSelected: selectedPosition == ToolbarPosition.top,
-                                isDark: isDark,
-                                onTap: () => onSelectPosition(ToolbarPosition.top),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.52,
-                          end: 0.88,
-                          offsetY: 12,
-                          beginScale: 0.92,
-                          child: OnboardingPageIndicator(count: 5, currentPage: 3, isDark: isDark),
-                        ),
-                        const SizedBox(height: 16),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.56,
-                          end: 0.94,
-                          offsetY: 16,
-                          beginScale: 0.94,
-                          child: BouncyPress(
-                            child: SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: FilledButton(
-                                onPressed: onContinue,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
-                                  foregroundColor: isDark ? const Color(0xFF0C0E14) : Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                ),
-                                child: const Text(
-                                  'Continue',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.64,
-                          end: 1.00,
-                          offsetY: 12,
-                          beginScale: 0.96,
-                          child: Center(
-                            child: Text(
-                              'You can change this later in Settings › Theme.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12, color: muted),
-                            ),
-                          ),
+                        _PositionOptionRow(
+                          icon: PhosphorIcons.alignTop,
+                          title: 'Top',
+                          subtitle: 'Classic browser layout',
+                          isSelected: selectedPosition == ToolbarPosition.top,
+                          isDark: isDark,
+                          onTap: () => onSelectPosition(ToolbarPosition.top),
                         ),
                       ],
                     ),
                   ),
-                ),
+                ],
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.52,
+                  end: 0.88,
+                  offsetY: 12,
+                  beginScale: 0.92,
+                  child: OnboardingPageIndicator(count: 5, currentPage: 3, isDark: isDark),
+                ),
+                const SizedBox(height: 12),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.56,
+                  end: 0.94,
+                  offsetY: 16,
+                  beginScale: 0.94,
+                  child: BouncyPress(
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: onContinue,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: isDark ? Colors.white : const Color(0xFF0F172A),
+                          foregroundColor: isDark ? const Color(0xFF0C0E14) : Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        child: const Text(
+                          'Continue',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.64,
+                  end: 1.00,
+                  offsetY: 12,
+                  beginScale: 0.96,
+                  child: Center(
+                    child: Text(
+                      'You can change this later in Settings › Theme.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

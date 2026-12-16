@@ -149,31 +149,43 @@ class _BrowserMenuOverlayState extends State<BrowserMenuOverlay>
       ),
     );
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onDismiss,
-            child: const ColoredBox(
-              color: Colors.transparent,
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxCardHeight = (widget.openFromTop
+                ? constraints.maxHeight - widget.top - bottomPadding - 12.0
+                : constraints.maxHeight - widget.bottom - 8.0)
+            .clamp(160.0, constraints.maxHeight);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onDismiss,
+                child: const ColoredBox(
+                  color: Colors.transparent,
+                ),
+              ),
             ),
-          ),
-        ),
-        Positioned(
-          left: 12.0,
-          right: 12.0,
-          top: widget.openFromTop ? widget.top : null,
-          bottom: widget.openFromTop ? null : widget.bottom,
-          child: Align(
-            alignment: widget.openFromTop ? Alignment.topRight : Alignment.bottomRight,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420.0),
-              child: animatedCard,
+            Positioned(
+              left: 12.0,
+              right: 12.0,
+              top: widget.openFromTop ? widget.top : null,
+              bottom: widget.openFromTop ? null : widget.bottom,
+              child: Align(
+                alignment: widget.openFromTop ? Alignment.topRight : Alignment.bottomRight,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 420.0,
+                    maxHeight: maxCardHeight,
+                  ),
+                  child: animatedCard,
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
@@ -362,7 +374,12 @@ class _BrowserMenuRoute extends PopupRoute<BrowserMenuAction> {
     Animation<double> secondaryAnimation,
   ) {
     final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
     final openDownward = buttonRect.top < size.height * 0.45;
+    final maxCardHeight = (openDownward
+            ? size.height - (buttonRect.bottom + 8.0) - padding.bottom - 12.0
+            : buttonRect.top - 8.0 - padding.top - 8.0)
+        .clamp(160.0, size.height);
     final page = Stack(
       children: [
         Positioned(
@@ -370,20 +387,23 @@ class _BrowserMenuRoute extends PopupRoute<BrowserMenuAction> {
           bottom: openDownward ? null : size.height - buttonRect.top + 8.0,
           right: 12.0,
           width: 224.0,
-          child: _BrowserMenuCard(
-            isDark: isDark,
-            colorScheme: colorScheme,
-            canGoForward: canGoForward,
-            isAppFullScreen: isAppFullScreen,
-            isHome: isHome,
-            isDesktopMode: isDesktopMode,
-            onAction: (a) {
-              Navigator.of(context).pop();
-              // Let the menu route leave the tree before building a heavy
-              // destination (settings/downloads); otherwise both build in
-              // the same frame and cause a visible hitch.
-              WidgetsBinding.instance.addPostFrameCallback((_) => onSelected(a));
-            },
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxCardHeight),
+            child: _BrowserMenuCard(
+              isDark: isDark,
+              colorScheme: colorScheme,
+              canGoForward: canGoForward,
+              isAppFullScreen: isAppFullScreen,
+              isHome: isHome,
+              isDesktopMode: isDesktopMode,
+              onAction: (a) {
+                Navigator.of(context).pop();
+                // Let the menu route leave the tree before building a heavy
+                // destination (settings/downloads); otherwise both build in
+                // the same frame and cause a visible hitch.
+                WidgetsBinding.instance.addPostFrameCallback((_) => onSelected(a));
+              },
+            ),
           ),
         ),
       ],

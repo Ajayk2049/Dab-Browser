@@ -25,141 +25,152 @@ class WelcomeStepView extends StatelessWidget {
     final iconBorder = isDark ? const Color(0xFF272E3F) : const Color(0xFFE2E8F0);
 
     return OnboardingStepMotion(
-      builder: (context, anim) => LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
-            child: IntrinsicHeight(
-              child: Column(
-                children: [
-                  const Spacer(),
-                  BouncyReveal(
-                    animation: anim,
-                    start: 0.00,
-                    end: 0.46,
-                    offsetY: 20,
-                    beginScale: 0.70,
-                    child: DabAppLogoWidget(isDark: isDark),
+      builder: (context, anim) => Column(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 28).clamp(0.0, double.infinity),
                   ),
-                  const SizedBox(height: 24),
-                  BouncyLetterTitle(
-                    animation: anim,
-                    text: 'Dab Browser',
-                    start: 0.10,
-                    end: 0.62,
-                    style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: fg),
-                  ),
-                  const SizedBox(height: 10),
-                  BouncyReveal(
-                    animation: anim,
-                    start: 0.20,
-                    end: 0.64,
-                    offsetY: 16,
-                    beginScale: 0.96,
-                    child: Text(
-                      'A faster, cleaner, more private way to browse the web.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14, height: 1.45, color: muted),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  BouncyReveal(
-                    animation: anim,
-                    start: 0.28,
-                    end: 0.70,
-                    offsetY: 20,
-                    beginScale: 0.95,
-                    child: OnboardingSectionCard(
-                      isDark: isDark,
-                      children: [
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.36,
-                          end: 0.78,
-                          offsetY: 14,
-                          beginScale: 0.94,
-                          child: _featureRow(
-                            iconBg: iconBg,
-                            iconBorder: iconBorder,
-                            leading: UBlockShieldIcon(
-                              size: 20,
-                              shieldColor: fg,
-                              textColor: isDark ? const Color(0xFF1A2130) : Colors.white,
-                            ),
-                            label: 'uBlock Origin built-in',
-                            fg: fg,
-                          ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      BouncyReveal(
+                        animation: anim,
+                        start: 0.00,
+                        end: 0.46,
+                        offsetY: 20,
+                        beginScale: 0.70,
+                        child: DabAppLogoWidget(isDark: isDark),
+                      ),
+                      const SizedBox(height: 24),
+                      BouncyLetterTitle(
+                        animation: anim,
+                        text: 'Dab Browser',
+                        start: 0.10,
+                        end: 0.62,
+                        style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, color: fg),
+                      ),
+                      const SizedBox(height: 10),
+                      BouncyReveal(
+                        animation: anim,
+                        start: 0.20,
+                        end: 0.64,
+                        offsetY: 16,
+                        beginScale: 0.96,
+                        child: Text(
+                          'A faster, cleaner, more private way to browse the web.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14, height: 1.45, color: muted),
                         ),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.43,
-                          end: 0.84,
-                          offsetY: 14,
-                          beginScale: 0.94,
-                          child: _featureRow(
-                            iconBg: iconBg,
-                            iconBorder: iconBorder,
-                            leading: TorrentSwirlIcon(size: 20, color: fg),
-                            label: 'Direct torrent downloads',
-                            fg: fg,
-                          ),
-                        ),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.50,
-                          end: 0.90,
-                          offsetY: 14,
-                          beginScale: 0.94,
-                          child: _featureRow(
-                            iconBg: iconBg,
-                            iconBorder: iconBorder,
-                            leading: Container(
-                              width: 20,
-                              height: 16,
-                              decoration: BoxDecoration(
-                                color: fg,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                PhosphorIcons.playFill,
-                                size: 10,
-                                color: isDark ? const Color(0xFF1A2130) : Colors.white,
+                      ),
+                      const SizedBox(height: 24),
+                      BouncyReveal(
+                        animation: anim,
+                        start: 0.28,
+                        end: 0.70,
+                        offsetY: 20,
+                        beginScale: 0.95,
+                        child: OnboardingSectionCard(
+                          isDark: isDark,
+                          children: [
+                            BouncyReveal(
+                              animation: anim,
+                              start: 0.36,
+                              end: 0.78,
+                              offsetY: 14,
+                              beginScale: 0.94,
+                              child: _featureRow(
+                                iconBg: iconBg,
+                                iconBorder: iconBorder,
+                                leading: UBlockShieldIcon(
+                                  size: 20,
+                                  shieldColor: fg,
+                                  textColor: isDark ? const Color(0xFF1A2130) : Colors.white,
+                                ),
+                                label: 'uBlock Origin built-in',
+                                fg: fg,
                               ),
                             ),
-                            label: 'YouTube downloader built-in',
-                            fg: fg,
-                          ),
+                            BouncyReveal(
+                              animation: anim,
+                              start: 0.43,
+                              end: 0.84,
+                              offsetY: 14,
+                              beginScale: 0.94,
+                              child: _featureRow(
+                                iconBg: iconBg,
+                                iconBorder: iconBorder,
+                                leading: TorrentSwirlIcon(size: 20, color: fg),
+                                label: 'Direct torrent downloads',
+                                fg: fg,
+                              ),
+                            ),
+                            BouncyReveal(
+                              animation: anim,
+                              start: 0.50,
+                              end: 0.90,
+                              offsetY: 14,
+                              beginScale: 0.94,
+                              child: _featureRow(
+                                iconBg: iconBg,
+                                iconBorder: iconBorder,
+                                leading: Container(
+                                  width: 20,
+                                  height: 16,
+                                  decoration: BoxDecoration(
+                                    color: fg,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    PhosphorIcons.playFill,
+                                    size: 10,
+                                    color: isDark ? const Color(0xFF1A2130) : Colors.white,
+                                  ),
+                                ),
+                                label: 'YouTube downloader built-in',
+                                fg: fg,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const Spacer(),
-                  const SizedBox(height: 20),
-                  BouncyReveal(
-                    animation: anim,
-                    start: 0.56,
-                    end: 0.92,
-                    offsetY: 12,
-                    beginScale: 0.92,
-                    child: OnboardingPageIndicator(count: 5, currentPage: 0, isDark: isDark),
-                  ),
-                  const SizedBox(height: 16),
-                  BouncyReveal(
-                    animation: anim,
-                    start: 0.60,
-                    end: 0.98,
-                    offsetY: 18,
-                    beginScale: 0.94,
-                    child: _primaryButton(label: 'Get started', isDark: isDark, onPressed: onGetStarted),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.56,
+                  end: 0.92,
+                  offsetY: 12,
+                  beginScale: 0.92,
+                  child: OnboardingPageIndicator(count: 5, currentPage: 0, isDark: isDark),
+                ),
+                const SizedBox(height: 14),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.60,
+                  end: 0.98,
+                  offsetY: 18,
+                  beginScale: 0.94,
+                  child: _primaryButton(label: 'Get started', isDark: isDark, onPressed: onGetStarted),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -223,180 +234,179 @@ class AdBlockingStepView extends StatelessWidget {
         children: [
           OnboardingHeaderBar(title: 'Ad blocking', isDark: isDark),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight - 40),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.00,
+                    end: 0.38,
+                    offsetY: 12,
+                    beginScale: 0.96,
+                    child: Text(
+                      'STEP 2 OF 5',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: muted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.06,
+                    end: 0.50,
+                    offsetY: 20,
+                    beginScale: 0.72,
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: badgeBorder),
+                      ),
+                      alignment: Alignment.center,
+                      child: UBlockShieldIcon(
+                        size: 42,
+                        shieldColor: fg,
+                        textColor: badgeBg,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.14,
+                    end: 0.56,
+                    offsetY: 18,
+                    beginScale: 0.94,
+                    child: Text(
+                      'Block ads & trackers',
+                      style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: fg),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.20,
+                    end: 0.62,
+                    offsetY: 16,
+                    beginScale: 0.96,
+                    child: Text(
+                      'Dab strips intrusive ads, pop-ups and trackers on every site. Pages load faster and use less data.',
+                      style: TextStyle(fontSize: 13.5, height: 1.45, color: muted),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.26,
+                    end: 0.68,
+                    offsetY: 20,
+                    beginScale: 0.95,
+                    child: OnboardingSectionCard(
+                      isDark: isDark,
                       children: [
                         BouncyReveal(
                           animation: anim,
-                          start: 0.00,
-                          end: 0.38,
+                          start: 0.32,
+                          end: 0.72,
                           offsetY: 12,
-                          beginScale: 0.96,
-                          child: Text(
-                            'STEP 2 OF 5',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.9,
-                              color: muted,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.06,
-                          end: 0.50,
-                          offsetY: 20,
-                          beginScale: 0.72,
-                          child: Container(
-                            width: 88,
-                            height: 88,
-                            decoration: BoxDecoration(
-                              color: badgeBg,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: badgeBorder),
-                            ),
-                            alignment: Alignment.center,
-                            child: UBlockShieldIcon(
-                              size: 46,
-                              shieldColor: fg,
-                              textColor: badgeBg,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.14,
-                          end: 0.56,
-                          offsetY: 18,
-                          beginScale: 0.94,
-                          child: Text(
-                            'Block ads & trackers',
-                            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: fg),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.20,
-                          end: 0.62,
-                          offsetY: 16,
-                          beginScale: 0.96,
-                          child: Text(
-                            'Dab strips intrusive ads, pop-ups and trackers on every site. Pages load faster and use less data.',
-                            style: TextStyle(fontSize: 13.5, height: 1.45, color: muted),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.26,
-                          end: 0.68,
-                          offsetY: 20,
                           beginScale: 0.95,
-                          child: OnboardingSectionCard(
-                            isDark: isDark,
-                            children: [
-                              BouncyReveal(
-                                animation: anim,
-                                start: 0.32,
-                                end: 0.72,
-                                offsetY: 12,
-                                beginScale: 0.95,
-                                child: _checkRow('No intrusive ads or pop-ups', fg, isDark),
-                              ),
-                              BouncyReveal(
-                                animation: anim,
-                                start: 0.38,
-                                end: 0.78,
-                                offsetY: 12,
-                                beginScale: 0.95,
-                                child: _checkRow('Faster page loads, less data', fg, isDark),
-                              ),
-                              BouncyReveal(
-                                animation: anim,
-                                start: 0.44,
-                                end: 0.84,
-                                offsetY: 12,
-                                beginScale: 0.95,
-                                child: _checkRow('Tracker blocking on every site', fg, isDark),
-                              ),
-                            ],
-                          ),
+                          child: _checkRow('No intrusive ads or pop-ups', fg, isDark),
                         ),
-                        const SizedBox(height: 14),
                         BouncyReveal(
                           animation: anim,
-                          start: 0.48,
-                          end: 0.86,
-                          offsetY: 14,
-                          beginScale: 0.96,
-                          child: OnboardingInfoBanner(
-                            text: 'You can enable or disable ad blocking later in Settings › Extensions.',
-                            isDark: isDark,
-                          ),
-                        ),
-                        const Spacer(),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.54,
-                          end: 0.90,
+                          start: 0.38,
+                          end: 0.78,
                           offsetY: 12,
-                          beginScale: 0.92,
-                          child: OnboardingPageIndicator(count: 5, currentPage: 1, isDark: isDark),
+                          beginScale: 0.95,
+                          child: _checkRow('Faster page loads, less data', fg, isDark),
                         ),
-                        const SizedBox(height: 16),
                         BouncyReveal(
                           animation: anim,
-                          start: 0.58,
-                          end: 0.94,
-                          offsetY: 16,
-                          beginScale: 0.94,
-                          child: _primaryButton(
-                            label: 'Enable ad blocking',
-                            isDark: isDark,
-                            onPressed: isInstalling ? null : onEnable,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.64,
-                          end: 1.00,
-                          offsetY: 16,
-                          beginScale: 0.94,
-                          child: BouncyPress(
-                            child: SizedBox(
-                              width: double.infinity,
-                              height: 48,
-                              child: OutlinedButton(
-                                onPressed: isInstalling ? null : onNotNow,
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: fg,
-                                  side: BorderSide(
-                                    color: isDark ? const Color(0xFF272E3F) : const Color(0xFFCBD5E1),
-                                  ),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                ),
-                                child: const Text('Not now', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                              ),
-                            ),
-                          ),
+                          start: 0.44,
+                          end: 0.84,
+                          offsetY: 12,
+                          beginScale: 0.95,
+                          child: _checkRow('Tracker blocking on every site', fg, isDark),
                         ),
                       ],
                     ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.48,
+                    end: 0.86,
+                    offsetY: 14,
+                    beginScale: 0.96,
+                    child: OnboardingInfoBanner(
+                      text: 'You can enable or disable ad blocking later in Settings › Extensions.',
+                      isDark: isDark,
+                    ),
+                  ),
+                ],
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.54,
+                  end: 0.90,
+                  offsetY: 12,
+                  beginScale: 0.92,
+                  child: OnboardingPageIndicator(count: 5, currentPage: 1, isDark: isDark),
+                ),
+                const SizedBox(height: 12),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.58,
+                  end: 0.94,
+                  offsetY: 16,
+                  beginScale: 0.94,
+                  child: _primaryButton(
+                    label: 'Enable ad blocking',
+                    isDark: isDark,
+                    onPressed: isInstalling ? null : onEnable,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.64,
+                  end: 1.00,
+                  offsetY: 16,
+                  beginScale: 0.94,
+                  child: BouncyPress(
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: isInstalling ? null : onNotNow,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: fg,
+                          side: BorderSide(
+                            color: isDark ? const Color(0xFF272E3F) : const Color(0xFFCBD5E1),
+                          ),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        child: const Text('Not now', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -464,123 +474,122 @@ class SearchEngineStepView extends StatelessWidget {
         children: [
           OnboardingHeaderBar(title: 'Search engine', isDark: isDark),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight - 40),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.00,
+                    end: 0.36,
+                    offsetY: 12,
+                    beginScale: 0.96,
+                    child: Text(
+                      'STEP 3 OF 5',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: muted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.08,
+                    end: 0.48,
+                    offsetY: 18,
+                    beginScale: 0.94,
+                    child: Text(
+                      'Choose your default search',
+                      style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: fg),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.14,
+                    end: 0.54,
+                    offsetY: 14,
+                    beginScale: 0.96,
+                    child: Text(
+                      'Pick the engine that powers your address bar searches.',
+                      style: TextStyle(fontSize: 13.5, height: 1.4, color: muted),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.20,
+                    end: 0.62,
+                    offsetY: 20,
+                    beginScale: 0.95,
+                    child: OnboardingSectionCard(
+                      isDark: isDark,
                       children: [
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.00,
-                          end: 0.36,
-                          offsetY: 12,
-                          beginScale: 0.96,
-                          child: Text(
-                            'STEP 3 OF 5',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.9,
-                              color: muted,
+                        for (var i = 0; i < _engines.length; i++)
+                          BouncyReveal(
+                            animation: anim,
+                            start: 0.24 + i * 0.055,
+                            end: 0.64 + i * 0.055,
+                            offsetY: 12,
+                            beginScale: 0.95,
+                            child: OnboardingEngineRow(
+                              engine: _engines[i].$1,
+                              letter: _engines[i].$2,
+                              domain: _engines[i].$3,
+                              isSelected: selectedEngine == _engines[i].$1,
+                              isDark: isDark,
+                              onTap: () => onSelectEngine(_engines[i].$1),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.08,
-                          end: 0.48,
-                          offsetY: 18,
-                          beginScale: 0.94,
-                          child: Text(
-                            'Choose your default search',
-                            style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: fg),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.14,
-                          end: 0.54,
-                          offsetY: 14,
-                          beginScale: 0.96,
-                          child: Text(
-                            'Pick the engine that powers your address bar searches.',
-                            style: TextStyle(fontSize: 13.5, height: 1.4, color: muted),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.20,
-                          end: 0.62,
-                          offsetY: 20,
-                          beginScale: 0.95,
-                          child: OnboardingSectionCard(
-                            isDark: isDark,
-                            children: [
-                              for (var i = 0; i < _engines.length; i++)
-                                BouncyReveal(
-                                  animation: anim,
-                                  start: 0.24 + i * 0.055,
-                                  end: 0.64 + i * 0.055,
-                                  offsetY: 12,
-                                  beginScale: 0.95,
-                                  child: OnboardingEngineRow(
-                                    engine: _engines[i].$1,
-                                    letter: _engines[i].$2,
-                                    domain: _engines[i].$3,
-                                    isSelected: selectedEngine == _engines[i].$1,
-                                    isDark: isDark,
-                                    onTap: () => onSelectEngine(_engines[i].$1),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.52,
-                          end: 0.88,
-                          offsetY: 12,
-                          beginScale: 0.92,
-                          child: OnboardingPageIndicator(count: 5, currentPage: 2, isDark: isDark),
-                        ),
-                        const SizedBox(height: 16),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.56,
-                          end: 0.94,
-                          offsetY: 16,
-                          beginScale: 0.94,
-                          child: _primaryButton(label: 'Continue', isDark: isDark, onPressed: onContinue),
-                        ),
-                        const SizedBox(height: 10),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.64,
-                          end: 1.00,
-                          offsetY: 12,
-                          beginScale: 0.96,
-                          child: Center(
-                            child: Text(
-                              'You can change this later in Settings › Search engine.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12, color: muted),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
-                ),
+                ],
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.52,
+                  end: 0.88,
+                  offsetY: 12,
+                  beginScale: 0.92,
+                  child: OnboardingPageIndicator(count: 5, currentPage: 2, isDark: isDark),
+                ),
+                const SizedBox(height: 12),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.56,
+                  end: 0.94,
+                  offsetY: 16,
+                  beginScale: 0.94,
+                  child: _primaryButton(label: 'Continue', isDark: isDark, onPressed: onContinue),
+                ),
+                const SizedBox(height: 10),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.64,
+                  end: 1.00,
+                  offsetY: 12,
+                  beginScale: 0.96,
+                  child: Center(
+                    child: Text(
+                      'You can change this later in Settings › Search engine.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -618,146 +627,152 @@ class FinishSetupStepView extends StatelessWidget {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight - 40),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      children: [
-                        const Spacer(),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.00,
-                          end: 0.48,
-                          offsetY: 22,
-                          beginScale: 0.65,
-                          child: Container(
-                            width: 92,
-                            height: 92,
-                            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              PhosphorIcons.checkBold,
-                              size: 38,
-                              color: isDark ? const Color(0xFF0C0E14) : Colors.white,
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 26).clamp(0.0, double.infinity),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      BouncyReveal(
+                        animation: anim,
+                        start: 0.00,
+                        end: 0.48,
+                        offsetY: 22,
+                        beginScale: 0.65,
+                        child: Container(
+                          width: 84,
+                          height: 84,
+                          decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            PhosphorIcons.checkBold,
+                            size: 36,
+                            color: isDark ? const Color(0xFF0C0E14) : Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      BouncyReveal(
+                        animation: anim,
+                        start: 0.12,
+                        end: 0.56,
+                        offsetY: 18,
+                        beginScale: 0.94,
+                        child: Text(
+                          "You're all set",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: fg),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      BouncyReveal(
+                        animation: anim,
+                        start: 0.20,
+                        end: 0.62,
+                        offsetY: 14,
+                        beginScale: 0.96,
+                        child: Text(
+                          'Dab is ready to go. Here is what we set up for you.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14, height: 1.45, color: muted),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      BouncyReveal(
+                        animation: anim,
+                        start: 0.28,
+                        end: 0.70,
+                        offsetY: 20,
+                        beginScale: 0.95,
+                        child: OnboardingSectionCard(
+                          isDark: isDark,
+                          children: [
+                            BouncyReveal(
+                              animation: anim,
+                              start: 0.36,
+                              end: 0.76,
+                              offsetY: 12,
+                              beginScale: 0.95,
+                              child: _summaryRow(
+                                label: 'Ad blocking',
+                                value: adBlockingEnabled ? 'Enabled' : 'Not enabled',
+                                fg: fg,
+                                muted: muted,
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.12,
-                          end: 0.56,
-                          offsetY: 18,
-                          beginScale: 0.94,
-                          child: Text(
-                            "You're all set",
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: fg),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.20,
-                          end: 0.62,
-                          offsetY: 14,
-                          beginScale: 0.96,
-                          child: Text(
-                            'Dab is ready to go. Here is what we set up for you.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 14, height: 1.45, color: muted),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.28,
-                          end: 0.70,
-                          offsetY: 20,
-                          beginScale: 0.95,
-                          child: OnboardingSectionCard(
-                            isDark: isDark,
-                            children: [
-                              BouncyReveal(
-                                animation: anim,
-                                start: 0.36,
-                                end: 0.76,
-                                offsetY: 12,
-                                beginScale: 0.95,
-                                child: _summaryRow(
-                                  label: 'Ad blocking',
-                                  value: adBlockingEnabled ? 'Enabled' : 'Not enabled',
-                                  fg: fg,
-                                  muted: muted,
-                                ),
+                            BouncyReveal(
+                              animation: anim,
+                              start: 0.44,
+                              end: 0.84,
+                              offsetY: 12,
+                              beginScale: 0.95,
+                              child: _summaryRow(
+                                label: 'Search engine',
+                                value: selectedEngine.displayName,
+                                fg: fg,
+                                muted: muted,
                               ),
-                              BouncyReveal(
-                                animation: anim,
-                                start: 0.44,
-                                end: 0.84,
-                                offsetY: 12,
-                                beginScale: 0.95,
-                                child: _summaryRow(
-                                  label: 'Search engine',
-                                  value: selectedEngine.displayName,
-                                  fg: fg,
-                                  muted: muted,
-                                ),
+                            ),
+                            BouncyReveal(
+                              animation: anim,
+                              start: 0.49,
+                              end: 0.88,
+                              offsetY: 12,
+                              beginScale: 0.95,
+                              child: _summaryRow(
+                                label: 'Toolbar position',
+                                value: toolbarPosition.label,
+                                fg: fg,
+                                muted: muted,
                               ),
-                              BouncyReveal(
-                                animation: anim,
-                                start: 0.49,
-                                end: 0.88,
-                                offsetY: 12,
-                                beginScale: 0.95,
-                                child: _summaryRow(
-                                  label: 'Toolbar position',
-                                  value: toolbarPosition.label,
-                                  fg: fg,
-                                  muted: muted,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const Spacer(),
-                        const SizedBox(height: 20),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.52,
-                          end: 0.88,
-                          offsetY: 12,
-                          beginScale: 0.92,
-                          child: OnboardingPageIndicator(count: 5, currentPage: 4, isDark: isDark),
-                        ),
-                        const SizedBox(height: 16),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.58,
-                          end: 0.95,
-                          offsetY: 16,
-                          beginScale: 0.94,
-                          child: _primaryButton(label: 'Start browsing', isDark: isDark, onPressed: onStartBrowsing),
-                        ),
-                        const SizedBox(height: 10),
-                        BouncyReveal(
-                          animation: anim,
-                          start: 0.64,
-                          end: 1.00,
-                          offsetY: 12,
-                          beginScale: 0.96,
-                          child: Text(
-                            'Tip: open Settings anytime to fine-tune your browser.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: muted),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.52,
+                  end: 0.88,
+                  offsetY: 12,
+                  beginScale: 0.92,
+                  child: OnboardingPageIndicator(count: 5, currentPage: 4, isDark: isDark),
+                ),
+                const SizedBox(height: 12),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.58,
+                  end: 0.95,
+                  offsetY: 16,
+                  beginScale: 0.94,
+                  child: _primaryButton(label: 'Start browsing', isDark: isDark, onPressed: onStartBrowsing),
+                ),
+                const SizedBox(height: 10),
+                BouncyReveal(
+                  animation: anim,
+                  start: 0.64,
+                  end: 1.00,
+                  offsetY: 12,
+                  beginScale: 0.96,
+                  child: Text(
+                    'Tip: open Settings anytime to fine-tune your browser.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

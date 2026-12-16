@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../browser/models/search_engine.dart';
 import '../../settings/models/appearance_settings_model.dart';
@@ -141,9 +142,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
     };
 
-    return Scaffold(
-      backgroundColor: bg,
-      body: SafeArea(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: bg,
+        systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: bg,
+        body: SafeArea(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 360),
           switchInCurve: Curves.easeOutCubic,
@@ -164,6 +175,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: step,
         ),
       ),
+    ),
     );
   }
 }
