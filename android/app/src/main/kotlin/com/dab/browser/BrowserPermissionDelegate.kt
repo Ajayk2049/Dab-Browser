@@ -1,7 +1,6 @@
 package com.dab.browser
 
 import android.app.Activity
-import android.app.AlertDialog
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 
@@ -56,23 +55,24 @@ class BrowserPermissionDelegate(
 
         val label = contentPermLabel(perm.permission)
         val result = GeckoResult<Int>()
-        AlertDialog.Builder(activity)
-            .setTitle("${host.ifEmpty { "This site" }} wants permission")
-            .setMessage("Allow ${host.ifEmpty { "this site" }} to access $label?")
-            .setPositiveButton("Allow") { _, _ ->
+        ExtensionPromptDialog.show(
+            context = activity,
+            title = "${host.ifEmpty { "This site" }} wants permission",
+            subtitle = "Allow ${host.ifEmpty { "this site" }} to access $label?",
+            permissions = emptyList(),
+            positiveLabel = "Allow",
+            negativeLabel = "Block",
+            onPositive = {
                 if (!isPrivateMode && !perm.privateMode && siteKey != null && host.isNotEmpty()) {
                     SitePermissionsStore.allow(host, siteKey)
                     onSitePermissionGranted(host, siteKey)
                 }
                 result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
-            }
-            .setNegativeButton("Block") { _, _ ->
+            },
+            onNegative = {
                 result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
-            }
-            .setOnCancelListener {
-                result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
-            }
-            .show()
+            },
+        )
         return result
     }
 
@@ -111,10 +111,14 @@ class BrowserPermissionDelegate(
             else -> "your microphone"
         }
 
-        AlertDialog.Builder(activity)
-            .setTitle("${host.ifEmpty { "This site" }} wants permission")
-            .setMessage("Allow ${host.ifEmpty { "this site" }} to use $label?")
-            .setPositiveButton("Allow") { _, _ ->
+        ExtensionPromptDialog.show(
+            context = activity,
+            title = "${host.ifEmpty { "This site" }} wants permission",
+            subtitle = "Allow ${host.ifEmpty { "this site" }} to use $label?",
+            permissions = emptyList(),
+            positiveLabel = "Allow",
+            negativeLabel = "Block",
+            onPositive = {
                 if (!isPrivateMode && host.isNotEmpty()) {
                     for (k in neededKeys) {
                         SitePermissionsStore.allow(host, k)
@@ -122,10 +126,9 @@ class BrowserPermissionDelegate(
                     }
                 }
                 callback.grant(videoSource, audioSource)
-            }
-            .setNegativeButton("Block") { _, _ -> callback.reject() }
-            .setOnCancelListener { callback.reject() }
-            .show()
+            },
+            onNegative = { callback.reject() },
+        )
     }
 
     private fun contentPermKey(permission: Int): String? = when (permission) {

@@ -242,6 +242,23 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     _openInNewTab(rec.url, isPrivate: false, isDesktopMode: rec.isDesktopMode);
   }
 
+  void _closeAllNormalTabs() {
+    _lastCheckedVideoId = null;
+    setState(() {
+      _normalTabs.clear();
+      if (!_isPrivateMode) {
+        _activeTabId = _createTab().id;
+        _activeTab.isLoaded = true;
+        _urlController.text = '';
+      }
+      _detectedMedia.clear();
+      _persistTabs();
+    });
+    _syncLoadProgress();
+    _pruneTabViewCache();
+    _setChromeVisible(true);
+  }
+
   void _closeAllPrivateTabs() {
     _lastCheckedVideoId = null;
     setState(() {
@@ -290,6 +307,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         onSelect: (id, priv) => _selectTab(id, priv),
         onClose: (id, priv) => _closeTab(id, priv),
         onNewTab: (priv) => _newTab(priv),
+        onCloseAll: (priv) => priv ? _closeAllPrivateTabs() : _closeAllNormalTabs(),
       );
     } finally {
       _isTabsSheetOpen = false;

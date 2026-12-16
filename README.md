@@ -14,7 +14,7 @@
   <p>
     <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.41-02569B?style=for-the-badge&logo=flutter&logoColor=white" />
     <img alt="Dart" src="https://img.shields.io/badge/Dart-3.12+-0175C2?style=for-the-badge&logo=dart&logoColor=white" />
-    <img alt="GeckoView" src="https://img.shields.io/badge/GeckoView-144-FF7139?style=for-the-badge&logo=firefox&logoColor=white" />
+    <img alt="GeckoView" src="https://img.shields.io/badge/GeckoView-162-FF7139?style=for-the-badge&logo=firefox&logoColor=white" />
     <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-Native-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" />
     <img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" />
     <img alt="Material 3" src="https://img.shields.io/badge/Material%203-Expressive--inspired-6750A4?style=for-the-badge&logo=materialdesign&logoColor=white" />
@@ -27,7 +27,7 @@
 
 | Highlight | Detail |
 |---|---|
-| 🌐 **Browser engine** | Mozilla GeckoView `144.0.20251027123126` with standard WebExtension support |
+| 🌐 **Browser engine** | Mozilla GeckoView `162.0.20261204170453` with standard WebExtension support |
 | 🎨 **Interface** | Flutter + Material 3 with an Expressive-inspired design layer, light/dark/system themes, Phosphor icons |
 | ⬇️ **Download engine** | Native Kotlin, 1–16 parallel HTTP range connections per file |
 | 🚦 **Concurrency** | 1–10 downloads at once, or Unlimited |
@@ -46,7 +46,7 @@ Dab is a real GeckoView browser, not a WebView skin.
 
 | | Feature | What it does |
 |---|---|---|
-| 🦊 | **GeckoView 144** | Mozilla's full browser engine brings desktop-grade rendering, modern web standards and standard WebExtensions to Android. |
+| 🦊 | **GeckoView 162** | Mozilla's full browser engine brings desktop-grade rendering, modern web standards and standard WebExtensions to Android. |
 | 🗂️ | **Tab management** | Separate normal and private tab pools, a live tab-count chip, a segmented tab sheet and normal-tab session restore after restart. |
 | 🕶️ | **Private browsing** | Isolated private tabs, private home screen, private-tab notification, close-all-private action, no history entries and no Autofill credential-save prompts. |
 | 🔎 | **Smart omnibox** | URL/query detection, instant local matches from bookmarks and history, live remote suggestions, and a suggestion toggle. |
@@ -189,7 +189,7 @@ Dab uses **Material 3** as its base and layers an **Expressive-inspired** design
 |---|---|---|---|
 | 🎨 | **UI framework** | Flutter 3.41 (stable channel) | Cross-platform app shell, rendering and widget system |
 | 🎯 | **Language** | Dart `^3.12.0` | Type-safe, null-safe application logic |
-| 🦊 | **Browser engine** | Mozilla **GeckoView 144** | Full mobile Firefox engine embedded as a native Android platform view |
+| 🦊 | **Browser engine** | Mozilla **GeckoView 162** | Full mobile Firefox engine embedded as a native Android platform view |
 | ⚙️ | **Native core** | Kotlin + JVM 17 | GeckoView integration, download engine, torrenting, media pipelines |
 | 🧠 | **State management** | `flutter_riverpod` | Reactive state and provider composition |
 | 🧭 | **Navigation** | `go_router` | Declarative routes and Android predictive back |
@@ -221,7 +221,7 @@ youtube_explode_dart: ^3.1.0
 Native side:
 
 ```kotlin
-geckoview:144.0.20251027123126
+geckoview:162.0.20261204170453
 androidx.swiperefreshlayout:1.1.0
 okhttp:4.12.0
 okhttp-dnsoverhttps:4.12.0
@@ -251,7 +251,7 @@ flowchart LR
   end
 
   subgraph Native["Android / Kotlin"]
-    GV["GeckoView 144"]
+    GV["GeckoView 162"]
     WE["WebExtension bridge"]
     DE["Segmented DownloadEngine"]
     PL["HLS / DASH PlaylistDownloadHelper"]

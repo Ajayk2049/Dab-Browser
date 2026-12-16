@@ -130,15 +130,15 @@ class FloatingMediaGrabberButton extends StatelessWidget {
           ),
         ),
       );
-    return chromeAnimation == null
-        ? pill
-        : AnimatedBuilder(
-            animation: chromeAnimation!,
-            builder: (_, child) => Transform.translate(
-              offset: Offset(0, -bottomBarHeight * chromeAnimation!.value),
-              child: child,
-            ),
-            child: pill,
-          );
+    if (chromeAnimation == null || bottomBarHeight <= 0) return pill;
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: Offset.zero,
+        // Pill height is fixed at 48 dp; scale the fractional offset so it
+        // rides exactly above the bottom bar while moving in lockstep.
+        end: Offset(0, -bottomBarHeight / 48.0),
+      ).animate(chromeAnimation!),
+      child: pill,
+    );
   }
 }

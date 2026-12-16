@@ -80,11 +80,6 @@ final appRouter = GoRouter(
       builder: (context, state) => const TabsSettingsScreen(),
     ),
     GoRoute(
-      path: '/settings/page-layout',
-      name: 'page_layout_settings',
-      builder: (context, state) => const PageLayoutSettingsScreen(),
-    ),
-    GoRoute(
       path: '/settings/search-engine',
       name: 'search_engine_settings',
       builder: (context, state) => const SearchEngineSettingsScreen(),

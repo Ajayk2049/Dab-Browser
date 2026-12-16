@@ -10,8 +10,15 @@ mixin _BrowserViewMixin on
     _BrowserTabViewsMixin,
     State<BrowserScreen> {
   Widget _menuOverlay() {
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final key = '${_activeTab.canGoForward}|$_isAppFullScreen|${_activeTab.isHome}|${_activeTab.isDesktopMode}|$bottomInset';
+    final padding = MediaQuery.paddingOf(context);
+    final bottomInset = padding.bottom;
+    final topInset = padding.top;
+    final isTablet = ResponsiveLayout.isTablet(context);
+    final isBottomBar = !isTablet &&
+        AppearanceSettingsService.instance.toolbarPosition == ToolbarPosition.bottom;
+    final openFromTop = !isBottomBar;
+    final isBookmarked = !_activeTab.isHome && BookmarksService.instance.isBookmarked(_activeTab.url);
+    final key = '${_activeTab.canGoForward}|$_isAppFullScreen|${_activeTab.isHome}|${_activeTab.isDesktopMode}|$isBookmarked|$openFromTop|$bottomInset|$topInset';
     if (_menuOverlayWidget == null || _menuOverlayKey != key) {
       _menuOverlayKey = key;
       _menuOverlayWidget = BrowserMenuOverlay(
@@ -19,7 +26,11 @@ mixin _BrowserViewMixin on
         isAppFullScreen: _isAppFullScreen,
         isHome: _activeTab.isHome,
         isDesktopMode: _activeTab.isDesktopMode,
-        bottom: _bottomBarHeight + bottomInset + 8.0,
+        isBookmarked: isBookmarked,
+        openFromTop: openFromTop,
+        top: (isTablet ? _topBarHeight + TabletTabStrip.height : BrowserUnifiedBar.barHeight) + 6.0,
+        bottom: BrowserUnifiedBar.barHeight + bottomInset + 6.0,
+        isOpenListenable: _menuOpenNotifier,
         onDismiss: _closeMenu,
         onSelected: (action) {
           _closeMenu();
@@ -40,14 +51,15 @@ mixin _BrowserViewMixin on
     final allTabs = [..._normalTabs, ..._privateTabs];
     final rawIndex = allTabs.indexWhere((t) => t.id == _activeTabId);
     final activeIndex = rawIndex < 0 ? 0 : rawIndex;
-    final canHandleBack = _isMenuOpen || _isFullScreen || _isAppFullScreen || _activeTab.canGoBack || !_activeTab.isHome;
+    final baseCanHandleBack = _isFullScreen || _isAppFullScreen || _activeTab.canGoBack || !_activeTab.isHome;
     final isCurrentBookmarked = BookmarksService.instance.isBookmarked(_activeTab.url);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final isTablet = ResponsiveLayout.isTablet(context);
-    final effectiveBottomBarHeight = isTablet ? 0.0 : _bottomBarHeight;
-    final effectiveTopBarHeight = _topBarHeight + (isTablet ? TabletTabStrip.height : 0.0);
+    final isBottomBar = !isTablet &&
+        AppearanceSettingsService.instance.toolbarPosition == ToolbarPosition.bottom;
+    final effectiveBottomBarHeight = (isTablet || !isBottomBar) ? 0.0 : BrowserUnifiedBar.barHeight;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final homeCanvas = isDark ? AppColors.homeBackgroundDark : AppColors.homeBackgroundLight;
     // The start page and the error page paint [homeCanvas] themselves, so the
@@ -56,31 +68,13 @@ mixin _BrowserViewMixin on
     final barBgColor = _isPrivateMode ? AppColors.homeBackgroundDark : (usesCanvasBody ? homeCanvas : colorScheme.surface);
     final hideChrome = _isFullScreen;
 
-    final screen = PopScope(
-      canPop: !canHandleBack,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          if (_isMenuOpen) {
-            _closeMenu();
-          } else if (_isFullScreen) {
-            _activeTab.controller.exitFullScreen();
-            _setFullScreen(false);
-          } else if (_isAppFullScreen) {
-            _toggleAppFullScreen();
-          } else if (_activeTab.canGoBack) {
-            _activeTab.controller.goBack();
-          } else if (!_activeTab.isHome) {
-            _loadHome();
-          }
-        }
-      },
-      child: Scaffold(
+    final scaffold = Scaffold(
         backgroundColor: hideChrome ? Colors.black : barBgColor,
         body: SafeArea(
           top: !hideChrome,
           // The bottom bar owns the navigation-bar inset itself so its color
           // can extend to the physical screen edge (the inner SafeArea inside
-          // BrowserBottomBar pads the touch targets).
+          // BrowserUnifiedBar pads the bottom touch targets).
           bottom: false,
           left: !hideChrome,
           right: !hideChrome,
@@ -113,199 +107,194 @@ mixin _BrowserViewMixin on
                   forceVisibleBuilder: () => YoutubeGrabberService.extractVideoId(_activeTab.url) != null,
                   onTap: _openMediaGrabber,
                 ),
-              if (!hideChrome)
+              if (!hideChrome && isTablet)
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
                   child: ClipRect(
-                    child: AnimatedBuilder(
-                      animation: _chromeAnimation,
-                      builder: (context, child) {
-                        final t = _shouldPinChrome ? 1.0 : _chromeAnimation.value;
-                        return Transform.translate(
-                          offset: Offset(0, -effectiveTopBarHeight * (1.0 - t)),
-                          child: child,
-                        );
-                      },
-                      child: ColoredBox(
-                        color: barBgColor,
-                        child: ValueListenableBuilder<double?>(
-                          valueListenable: _loadProgressNotifier,
-                          builder: (context, loadProgress, _) {
-                            final isLoading = loadProgress != null || _activeTab.isLoading;
-                            final barValue = (loadProgress ?? (_activeTab.isLoading ? _activeTab.progress : 0.0)).clamp(0.05, 1.0);
-                            return Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (isTablet)
-                                  TabletTabStrip(
-                                    tabs: [
-                                      // The Explore & Discover start page is reachable from
-                                      // the Home button, so it is never shown/counted as a tab.
-                                      for (final t in _activeTabs)
-                                        if (!t.isHome) t.info(isActive: t.id == _activeTabId),
-                                    ],
-                                    activeTabId: _activeTabId,
-                                    isPrivate: _isPrivateMode,
-                                    onSelectTab: _selectTab,
-                                    onCloseTab: _closeTab,
-                                    onNewTab: () => _newTab(),
-                                    onTogglePrivate: () {
-                                      final nextPrivate = !_isPrivateMode;
-                                      final targetPool = nextPrivate ? _privateTabs : _normalTabs;
-                                      if (targetPool.isEmpty) {
-                                        _newTab(nextPrivate);
-                                      } else {
-                                        setState(() => _updatePrivateMode(nextPrivate));
-                                        _selectTab(targetPool.first.id);
-                                      }
-                                    },
-                                  ),
-                                if (isTablet)
-                                  TabletNavigationBar(
-                                    canGoBack: _activeTab.canGoBack,
-                                    canGoForward: _activeTab.canGoForward,
-                                    isHome: _activeTab.isHome,
-                                    isPrivate: _isPrivateMode,
-                                    isAppFullScreen: _isAppFullScreen,
-                                    isDesktopMode: _activeTab.isDesktopMode,
-                                    canShare: !_activeTab.isHome && !_activeTab.isInternalPage && _activeTab.url.isNotEmpty,
-                                    onBack: () => _activeTab.controller.goBack(),
-                                    onForward: () => _activeTab.controller.goForward(),
-                                    onHome: _loadHome,
-                                    onShare: _sharePage,
-                                    onDownloads: _openDownloads,
-                                    onBookmarks: _openBookmarks,
-                                    onMenuAction: _handleMenuAction,
-                                    addressBar: BrowserAddressBar(
-                                      controller: _urlController,
-                                      focusNode: _urlFocusNode,
-                                      onSubmitted: _handleSubmit,
-                                      isBookmarked: !_activeTab.isHome && isCurrentBookmarked,
-                                      onToggleBookmark: _activeTab.isHome ? null : _toggleBookmark,
-                                      onOpenPageInfo: _openPageSecurity,
-                                      onReload: () {
-                                        if (!_activeTab.isHome) {
-                                          setState(() => _activeTab.pageError = null);
-                                          unawaited(_activeTab.controller.retry());
-                                        }
-                                      },
-                                      onStop: _activeTab.isHome ? null : () => unawaited(_activeTab.controller.stop()),
-                                      isLoading: isLoading,
-                                      selectedEngine: _selectedEngine,
-                                      onEngineChanged: (e) => SearchEngineSettingsService.instance.updateSettings((c) => c.copyWith(defaultEngine: e)),
-                                      isHome: _activeTab.isHome,
-                                      isPrivate: _isPrivateMode,
-                                      onFocusChanged: (focused) {
-                                        _isAddressBarFocused = focused;
-                                        if (focused) _setChromeVisible(true);
-                                      },
-                                    ),
-                                  )
-                                else
-                                  Row(
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 6),
-                                        child: IconButton(
-                                          tooltip: 'New incognito tab',
-                                          onPressed: () {
-                                            if (_activeTab.isHome && !_isPrivateMode) {
-                                              final prevId = _activeTab.id;
-                                              _newTab(true, false);
-                                              _closeTab(prevId, false);
-                                            } else {
-                                              _newTab(true, true);
-                                            }
-                                          },
-                                          icon: Icon(
-                                            PhosphorIcons.detective,
-                                            size: 20,
-                                            color: _isPrivateMode
-                                                ? colorScheme.primary
-                                                : colorScheme.onSurfaceVariant,
-                                          ),
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: BrowserAddressBar(
-                                          controller: _urlController,
-                                          focusNode: _urlFocusNode,
-                                          onSubmitted: _handleSubmit,
-                                          isBookmarked: !_activeTab.isHome && isCurrentBookmarked,
-                                          onToggleBookmark: _activeTab.isHome ? null : _toggleBookmark,
-                                          onOpenPageInfo: _openPageSecurity,
-                                          onReload: () {
-                                            if (!_activeTab.isHome) {
-                                              setState(() => _activeTab.pageError = null);
-                                              unawaited(_activeTab.controller.retry());
-                                            }
-                                          },
-                                          onStop: _activeTab.isHome ? null : () => unawaited(_activeTab.controller.stop()),
-                                          isLoading: isLoading,
-                                          selectedEngine: _selectedEngine,
-                                          onEngineChanged: (e) => SearchEngineSettingsService.instance.updateSettings((c) => c.copyWith(defaultEngine: e)),
-                                          isHome: _activeTab.isHome,
-                                          isPrivate: _isPrivateMode,
-                                          onFocusChanged: (focused) {
-                                            _isAddressBarFocused = focused;
-                                            if (focused) _setChromeVisible(true);
-                                          },
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                if (isLoading)
-                                  RepaintBoundary(
+                    child: SlideTransition(
+                      position: _shouldPinChrome
+                          ? const AlwaysStoppedAnimation<Offset>(Offset.zero)
+                          : Tween<Offset>(
+                              begin: const Offset(0, -1.0),
+                              end: Offset.zero,
+                            ).animate(_chromeAnimation),
+                      child: RepaintBoundary(
+                        child: ColoredBox(
+                          color: barBgColor,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TabletTabStrip(
+                                tabs: [
+                                  for (final t in _activeTabs)
+                                    if (!t.isHome) t.info(isActive: t.id == _activeTabId),
+                                ],
+                                activeTabId: _activeTabId,
+                                isPrivate: _isPrivateMode,
+                                onSelectTab: _selectTab,
+                                onCloseTab: _closeTab,
+                                onNewTab: () => _newTab(),
+                                onTogglePrivate: () {
+                                  final nextPrivate = !_isPrivateMode;
+                                  final targetPool = nextPrivate ? _privateTabs : _normalTabs;
+                                  if (targetPool.isEmpty) {
+                                    _newTab(nextPrivate);
+                                  } else {
+                                    setState(() => _updatePrivateMode(nextPrivate));
+                                    _selectTab(targetPool.first.id);
+                                  }
+                                },
+                              ),
+                              TabletNavigationBar(
+                                canGoBack: _activeTab.canGoBack,
+                                canGoForward: _activeTab.canGoForward,
+                                isHome: _activeTab.isHome,
+                                isPrivate: _isPrivateMode,
+                                isAppFullScreen: _isAppFullScreen,
+                                isDesktopMode: _activeTab.isDesktopMode,
+                                canShare: !_activeTab.isHome && !_activeTab.isInternalPage && _activeTab.url.isNotEmpty,
+                                onBack: () => _activeTab.controller.goBack(),
+                                onForward: () => _activeTab.controller.goForward(),
+                                onHome: _loadHome,
+                                onShare: _sharePage,
+                                onDownloads: _openDownloads,
+                                onBookmarks: _openBookmarks,
+                                onMenuAction: _handleMenuAction,
+                                addressBar: BrowserAddressBar(
+                                  controller: _urlController,
+                                  focusNode: _urlFocusNode,
+                                  onSubmitted: _handleSubmit,
+                                  isBookmarked: !_activeTab.isHome && isCurrentBookmarked,
+                                  onToggleBookmark: _activeTab.isHome ? null : _toggleBookmark,
+                                  onOpenPageInfo: _openPageSecurity,
+                                  onReload: () {
+                                    if (!_activeTab.isHome) {
+                                      setState(() => _activeTab.pageError = null);
+                                      unawaited(_activeTab.controller.retry());
+                                    }
+                                  },
+                                  onStop: _activeTab.isHome ? null : () => unawaited(_activeTab.controller.stop()),
+                                  isLoading: _activeTab.isLoading,
+                                  selectedEngine: _selectedEngine,
+                                  onEngineChanged: (e) => SearchEngineSettingsService.instance.updateSettings((c) => c.copyWith(defaultEngine: e)),
+                                  isHome: _activeTab.isHome,
+                                  isPrivate: _isPrivateMode,
+                                  onFocusChanged: (focused) {
+                                    _isAddressBarFocused = focused;
+                                    if (focused) _setChromeVisible(true);
+                                  },
+                                ),
+                              ),
+                              ValueListenableBuilder<double?>(
+                                valueListenable: _loadProgressNotifier,
+                                builder: (context, loadProgress, _) {
+                                  final isLoading = loadProgress != null || _activeTab.isLoading;
+                                  if (!isLoading) return const SizedBox.shrink();
+                                  final barValue = (loadProgress ?? (_activeTab.isLoading ? _activeTab.progress : 0.0)).clamp(0.05, 1.0);
+                                  return RepaintBoundary(
                                     child: LinearProgressIndicator(
                                       value: barValue,
                                       minHeight: 2,
                                       color: colorScheme.primary,
                                       backgroundColor: colorScheme.surfaceContainerHighest,
                                     ),
-                                  ),
-                              ],
-                            );
-                          },
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              if (!hideChrome && !keyboardOpen && !isTablet)
+              if (!hideChrome && !isTablet)
                 Positioned(
-                  bottom: 0,
+                  top: isBottomBar ? null : 0,
+                  bottom: isBottomBar ? 0 : null,
                   left: 0,
                   right: 0,
                   child: ClipRect(
-                    child: AnimatedBuilder(
-                      animation: _chromeAnimation,
-                      builder: (context, child) {
-                        final t = _shouldPinChrome ? 1.0 : _chromeAnimation.value;
-                        // Include the system inset so the bar slides fully past
-                        // the physical bottom edge instead of leaving a strip.
-                        return Transform.translate(
-                          offset: Offset(0, (_bottomBarHeight + bottomInset) * (1.0 - t)),
-                          child: child,
-                        );
-                      },
-                      child: BrowserBottomBar(
-                        canGoForward: _activeTab.canGoForward,
-                        onForward: () => _activeTab.controller.goForward(),
-                        onShare: _sharePage,
-                        canShare: !_activeTab.isHome && _activeTab.url.isNotEmpty,
-                        isHome: _activeTab.isHome,
-                        onHome: _loadHome,
-                        onDownloads: _openDownloads,
-                        tabCount: _activeTabs.where((t) => !t.isHome).length,
-                        isPrivate: _isPrivateMode,
-                        isAppFullScreen: _isAppFullScreen,
-                        isDesktopMode: _activeTab.isDesktopMode,
-                        onOpenTabs: _openTabsSheet,
-                        onNewTab: () => _newTab(),
-                        onMenu: _openMenu,
+                    child: SlideTransition(
+                      position: _shouldPinChrome
+                          ? const AlwaysStoppedAnimation<Offset>(Offset.zero)
+                          : Tween<Offset>(
+                              begin: Offset(0, isBottomBar ? 1.0 : -1.0),
+                              end: Offset.zero,
+                            ).animate(_chromeAnimation),
+                      child: RepaintBoundary(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isBottomBar)
+                              ValueListenableBuilder<double?>(
+                                valueListenable: _loadProgressNotifier,
+                                builder: (context, loadProgress, _) {
+                                  final isLoading = loadProgress != null || _activeTab.isLoading;
+                                  if (!isLoading) return const SizedBox.shrink();
+                                  final barValue = (loadProgress ?? (_activeTab.isLoading ? _activeTab.progress : 0.0)).clamp(0.05, 1.0);
+                                  return RepaintBoundary(
+                                    child: LinearProgressIndicator(
+                                      value: barValue,
+                                      minHeight: 2,
+                                      color: colorScheme.primary,
+                                      backgroundColor: colorScheme.surfaceContainerHighest,
+                                    ),
+                                  );
+                                },
+                              ),
+                            BrowserUnifiedBar(
+                              controller: _urlController,
+                              focusNode: _urlFocusNode,
+                              onSubmitted: _handleSubmit,
+                              isBookmarked: !_activeTab.isHome && isCurrentBookmarked,
+                              onToggleBookmark: _activeTab.isHome ? null : _toggleBookmark,
+                              onOpenPageInfo: _openPageSecurity,
+                              onReload: () {
+                                if (!_activeTab.isHome) {
+                                  setState(() => _activeTab.pageError = null);
+                                  unawaited(_activeTab.controller.retry());
+                                }
+                              },
+                              onStop: _activeTab.isHome ? null : () => unawaited(_activeTab.controller.stop()),
+                              isLoading: _activeTab.isLoading,
+                              selectedEngine: _selectedEngine,
+                              onEngineChanged: (e) => SearchEngineSettingsService.instance.updateSettings((c) => c.copyWith(defaultEngine: e)),
+                              isHome: _activeTab.isHome,
+                              isPrivate: _isPrivateMode,
+                              onFocusChanged: (focused) {
+                                _isAddressBarFocused = focused;
+                                if (focused) _setChromeVisible(true);
+                              },
+                              onHome: _loadHome,
+                              tabCount: _activeTabs.where((t) => !t.isHome).length,
+                              onOpenTabs: _openTabsSheet,
+                              onMenu: _openMenu,
+                              onSwipeTab: _swipeSwitchTab,
+                              isBottom: isBottomBar,
+                              bottomInset: keyboardOpen ? 0.0 : bottomInset,
+                            ),
+                            if (!isBottomBar)
+                              ValueListenableBuilder<double?>(
+                                valueListenable: _loadProgressNotifier,
+                                builder: (context, loadProgress, _) {
+                                  final isLoading = loadProgress != null || _activeTab.isLoading;
+                                  if (!isLoading) return const SizedBox.shrink();
+                                  final barValue = (loadProgress ?? (_activeTab.isLoading ? _activeTab.progress : 0.0)).clamp(0.05, 1.0);
+                                  return RepaintBoundary(
+                                    child: LinearProgressIndicator(
+                                      value: barValue,
+                                      minHeight: 2,
+                                      color: colorScheme.primary,
+                                      backgroundColor: colorScheme.surfaceContainerHighest,
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -330,22 +319,58 @@ mixin _BrowserViewMixin on
                     },
                   ),
                 ),
-              if (_menuCardMounted)
-                Positioned.fill(
-                  child: Offstage(
-                    offstage: !_isMenuOpen && !_menuPaintWarmup,
-                    child: IgnorePointer(
-                      ignoring: !_isMenuOpen,
-                      child: Opacity(
-                        opacity: _isMenuOpen ? 1.0 : 0.01,
-                        child: _menuOverlay(),
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _menuOpenNotifier,
+                    _menuCardMountedNotifier,
+                    _menuPaintWarmupNotifier,
+                  ]),
+                  builder: (context, _) {
+                    if (!_menuCardMountedNotifier.value) {
+                      return const SizedBox.shrink();
+                    }
+                    final isMenuOpen = _menuOpenNotifier.value;
+                    final isWarming = _menuPaintWarmupNotifier.value;
+                    return Offstage(
+                      offstage: !isMenuOpen && !isWarming,
+                      child: IgnorePointer(
+                        ignoring: !isMenuOpen,
+                        child: Opacity(
+                          opacity: isMenuOpen ? 1.0 : 0.01,
+                          child: _menuOverlay(),
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
+              ),
             ],
           ),
         ),
+      );
+    final screen = ValueListenableBuilder<bool>(
+      valueListenable: _menuOpenNotifier,
+      child: scaffold,
+      builder: (context, isMenuOpen, child) => PopScope(
+        canPop: !(isMenuOpen || baseCanHandleBack),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            if (_isMenuOpen) {
+              _closeMenu();
+            } else if (_isFullScreen) {
+              _activeTab.controller.exitFullScreen();
+              _setFullScreen(false);
+            } else if (_isAppFullScreen) {
+              _toggleAppFullScreen();
+            } else if (_activeTab.canGoBack) {
+              _activeTab.controller.goBack();
+            } else if (!_activeTab.isHome) {
+              _loadHome();
+            }
+          }
+        },
+        child: child!,
       ),
     );
     // Keep the status/navigation icons legible now that the bars paint down to

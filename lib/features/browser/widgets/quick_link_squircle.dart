@@ -3,6 +3,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../theme/tokens/app_radius.dart';
 import '../../../theme/tokens/app_spacing.dart';
 import '../../../theme/tokens/app_typography.dart';
+import '../../../theme/widgets/bouncy_motion.dart';
 import '../models/home_content_item.dart';
 
 /// Squircle icon tile displaying genuine website icon files for quick links.
@@ -28,43 +29,46 @@ class QuickLinkSquircle extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final cardBg = isDark ? const Color(0xFF131722) : colorScheme.surfaceContainerLowest;
 
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      borderRadius: BorderRadius.circular(AppRadius.m3Md),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Material(
-            color: cardBg,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.m3Md),
-              side: BorderSide(color: borderColor),
+    return BouncyTap(
+      pressedScale: 0.94,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(AppRadius.m3Md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              color: cardBg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.m3Lg),
+                side: BorderSide(color: borderColor.withValues(alpha: 0.65)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                width: 56,
+                height: 56,
+                child: Center(
+                  child: _buildIconContent(colorScheme),
+                ),
+              ),
             ),
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
+            const SizedBox(height: AppSpacing.x1),
+            SizedBox(
               width: 56,
-              height: 56,
-              child: Center(
-                child: _buildIconContent(colorScheme),
+              child: Text(
+                item.title,
+                textAlign: TextAlign.center,
+                style: AppTypography.bodyXs.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.x1),
-          SizedBox(
-            width: 56,
-            child: Text(
-              item.title,
-              textAlign: TextAlign.center,
-              style: AppTypography.bodyXs.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontSize: 11,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

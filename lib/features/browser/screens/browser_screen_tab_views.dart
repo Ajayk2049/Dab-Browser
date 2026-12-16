@@ -63,7 +63,16 @@ mixin _BrowserTabViewsMixin on
   }) {
     if (tab.isInternalPage) {
       final isTablet = ResponsiveLayout.isTablet(context);
-      final topPad = _topBarHeight + (isTablet ? TabletTabStrip.height : 0.0);
+      final isBottomBar = !isTablet &&
+          AppearanceSettingsService.instance.toolbarPosition == ToolbarPosition.bottom;
+      final topPad = isTablet
+          ? _topBarHeight + TabletTabStrip.height
+          : (isBottomBar ? 0.0 : BrowserUnifiedBar.barHeight);
+      final bottomPad = keyboardOpen
+          ? 0.0
+          : ((!isTablet && isBottomBar)
+              ? BrowserUnifiedBar.barHeight + bottomInset
+              : bottomInset);
       Widget page;
       switch (tab.url) {
         case 'dab://settings':
@@ -83,7 +92,7 @@ mixin _BrowserTabViewsMixin on
       }
       return Padding(
         key: ValueKey('${tab.id}_${tab.url}'),
-        padding: EdgeInsets.only(top: topPad),
+        padding: EdgeInsets.only(top: topPad, bottom: bottomPad),
         child: page,
       );
     }
@@ -100,11 +109,19 @@ mixin _BrowserTabViewsMixin on
             );
       if (_isFullScreen) return KeyedSubtree(key: ValueKey(tab.id), child: home);
       final isTablet = ResponsiveLayout.isTablet(context);
+      final isBottomBar = !isTablet &&
+          AppearanceSettingsService.instance.toolbarPosition == ToolbarPosition.bottom;
       return Padding(
         key: ValueKey(tab.id),
         padding: EdgeInsets.only(
-          top: _topBarHeight + (isTablet ? TabletTabStrip.height : 0.0),
-          bottom: (keyboardOpen || isTablet) ? 0.0 : _bottomBarHeight + bottomInset,
+          top: isTablet
+              ? _topBarHeight + TabletTabStrip.height
+              : (isBottomBar ? 0.0 : BrowserUnifiedBar.barHeight),
+          bottom: keyboardOpen
+              ? 0.0
+              : ((!isTablet && isBottomBar)
+                  ? BrowserUnifiedBar.barHeight + bottomInset
+                  : bottomInset),
         ),
         child: home,
       );

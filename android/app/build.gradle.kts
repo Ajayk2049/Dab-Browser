@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.dab.browser"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -23,8 +23,8 @@ android {
 
     defaultConfig {
         applicationId = "com.dab.browser"
-        // GeckoView requires minimum SDK 24
-        minSdk = 24
+        // GeckoView 162 requires minimum SDK 26 (Android 8.0+)
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -122,7 +122,7 @@ flutter {
 }
 
 dependencies {
-    implementation("org.mozilla.geckoview:geckoview:144.0.20251027123126")
+    implementation("org.mozilla.geckoview:geckoview:162.0.20261204170453")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
