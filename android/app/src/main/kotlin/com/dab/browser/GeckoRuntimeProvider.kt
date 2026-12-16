@@ -35,6 +35,8 @@ object GeckoRuntimeProvider {
         }
     }
 
+    fun isInitialized(): Boolean = instance != null
+
     fun get(context: Context): GeckoRuntime {
         return instance ?: synchronized(this) {
             instance ?: createRuntime(context.applicationContext).also { instance = it }

@@ -122,6 +122,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       _detectedMedia..clear()..addAll(_activeTab.isHome ? const [] : MediaSnifferService.instance.buildGenericItemsForPage(_activeTab.url, pageTitle: _activeTab.title));
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     if (oldTab.id != _activeTab.id) {
       if (!oldTab.isHome) oldTab.controller.setActive(false);
       if (!_activeTab.isHome) _activeTab.controller.setActive(true);
@@ -147,6 +148,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       _detectedMedia.clear();
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     if (oldTab.id != _activeTab.id && !oldTab.isHome) oldTab.controller.setActive(false);
     _setChromeVisible(true);
     if (focusAddressBar) {
@@ -173,6 +175,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       _detectedMedia.clear();
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     if (oldTab.id != _activeTab.id && !oldTab.isHome) oldTab.controller.setActive(false);
     _setChromeVisible(true);
     if (!priv) _persistTabs();
@@ -216,6 +219,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       if (!priv) _persistTabs();
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     _pruneTabViewCache();
     if (!_activeTab.isHome) _activeTab.controller.setActive(true);
     _setChromeVisible(true);
@@ -255,6 +259,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       _persistTabs();
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     _pruneTabViewCache();
     _setChromeVisible(true);
   }
@@ -276,6 +281,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     // The removed private tab may have been mid-load; do not let its last
     // progress value keep the loading bar visible over the normal tab.
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     _pruneTabViewCache();
     _setChromeVisible(true);
     // Only dismiss the native privacy mask immediately if the activity is

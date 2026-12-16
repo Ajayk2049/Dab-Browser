@@ -55,12 +55,22 @@ class ExtensionManager(
 
     @Volatile
     private var snifferExt: WebExtension? = null
+    @Volatile
+    private var runtimeInitialized = false
     private val pendingSessions = mutableListOf<GeckoSession>()
     private val backgroundPlayPorts = java.util.concurrent.CopyOnWriteArraySet<WebExtension.Port>()
 
     init {
         shared = this
         forceDarkEnabled = prefs.getBoolean("force_dark_enabled", false)
+        channel.setMethodCallHandler(this)
+    }
+
+    /// Initializes GeckoRuntime-backed extension state after the first Flutter
+    /// frame renders so cold launch never blocks the splash screen.
+    fun ensureInitialized() {
+        if (runtimeInitialized) return
+        runtimeInitialized = true
         val savedScheme = prefs.getString("preferred_color_scheme", "system") ?: "system"
         val geckoScheme = when (savedScheme) {
             "dark" -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
@@ -68,9 +78,7 @@ class ExtensionManager(
             else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
         }
         runCatching { runtime.settings.preferredColorScheme = geckoScheme }
-        channel.setMethodCallHandler(this)
         setupPromptDelegate()
-
         runOnUiThread {
             ensureGoogleSearchFixer()
             ensureMediaSniffer()
@@ -137,6 +145,7 @@ class ExtensionManager(
     /// GeckoSession needs its own delegate for the same native app name.
     fun attachSnifferSession(session: GeckoSession) {
         runOnUiThread {
+            ensureInitialized()
             val ext = snifferExt
             if (ext != null) bindSniffer(ext, session) else pendingSessions.add(session)
         }
@@ -434,6 +443,11 @@ class ExtensionManager(
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method != "setForceDark") {
+            ensureInitialized()
+        } else if (GeckoRuntimeProvider.isInitialized()) {
+            ensureInitialized()
+        }
         when (call.method) {
             "install" -> {
                 val url = call.argument<String>("url") ?: ""
@@ -487,14 +501,20 @@ class ExtensionManager(
             "setForceDark" -> {
                 val enabled = call.argument<Boolean>("enabled") ?: false
                 val scheme = call.argument<String>("preferredColorScheme") ?: "system"
-                prefs.edit().putString("preferred_color_scheme", scheme).apply()
-                val geckoScheme = when (scheme) {
-                    "dark" -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
-                    "light" -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
-                    else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+                prefs.edit()
+                    .putBoolean("force_dark_enabled", enabled)
+                    .putString("preferred_color_scheme", scheme)
+                    .apply()
+                forceDarkEnabled = enabled
+                if (GeckoRuntimeProvider.isInitialized()) {
+                    val geckoScheme = when (scheme) {
+                        "dark" -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+                        "light" -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+                        else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+                    }
+                    runCatching { runtime.settings.preferredColorScheme = geckoScheme }
+                    broadcastForceDarkConfig(enabled)
                 }
-                runCatching { runtime.settings.preferredColorScheme = geckoScheme }
-                broadcastForceDarkConfig(enabled)
                 dispatchResult(call.method) { result.success(true) }
             }
             "uninstall" -> {

@@ -118,7 +118,7 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
 
   /// Push the current system-navigation/keyboard metrics to every live
   /// GeckoView so its page viewport matches the area between the app's bars.
-  void _syncChromeMetrics() {
+  void _syncChromeMetrics({bool force = false}) {
     if (!mounted) return;
     final mq = MediaQuery.of(context);
     final inset = mq.padding.bottom;
@@ -127,7 +127,8 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
         ? 'tablet'
         : AppearanceSettingsService.instance.toolbarPosition.name;
     final surfaceColor = Theme.of(context).colorScheme.surface.toARGB32();
-    if (_lastChromeMetricsInset == inset &&
+    if (!force &&
+        _lastChromeMetricsInset == inset &&
         _lastChromeMetricsKeyboardOpen == keyboardOpen &&
         _lastChromeMetricsToolbarPosition == pos &&
         _lastChromeMetricsSurfaceColor == surfaceColor) {
@@ -137,9 +138,10 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
     _lastChromeMetricsKeyboardOpen = keyboardOpen;
     _lastChromeMetricsToolbarPosition = pos;
     _lastChromeMetricsSurfaceColor = surfaceColor;
-    for (final tab in <BrowserTabSession>[..._normalTabs, ..._privateTabs]) {
+    // Sync only the active web tab to avoid waking background PlatformViews.
+    if (!_activeTab.isHome && !_activeTab.isInternalPage) {
       unawaited(
-        tab.controller.setChromeMetrics(
+        _activeTab.controller.setChromeMetrics(
           inset,
           keyboardOpen: keyboardOpen,
           toolbarPosition: pos,

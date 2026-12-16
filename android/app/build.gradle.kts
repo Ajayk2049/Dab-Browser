@@ -124,6 +124,7 @@ flutter {
 dependencies {
     implementation("org.mozilla.geckoview:geckoview:162.0.20261204170453")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")

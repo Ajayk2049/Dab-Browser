@@ -218,7 +218,10 @@ class MainActivity : FlutterActivity() {
                 "warmupGecko" -> {
                     ensureDownloadServiceBound()
                     CoroutineScope(Dispatchers.Default).launch {
-                        try { GeckoRuntimeProvider.get(applicationContext) } catch (_: Exception) {}
+                        try {
+                            GeckoRuntimeProvider.get(applicationContext)
+                            runOnUiThread { extensionManager?.ensureInitialized() }
+                        } catch (_: Exception) {}
                     }
                     result.success(true)
                 }
