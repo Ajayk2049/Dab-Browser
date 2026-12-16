@@ -79,6 +79,7 @@ class BrowserShortcutHelper {
     required void Function(String id, bool isPrivate) onSelect,
     required void Function(String id, bool isPrivate) onClose,
     required void Function(bool isPrivate) onNewTab,
+    void Function(bool isPrivate)? onCloseAll,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -93,6 +94,7 @@ class BrowserShortcutHelper {
           onSelect: (id, isPrivate) { onSelect(id, isPrivate); Navigator.of(sCtx).pop(); },
           onClose: (id, isPrivate) { onClose(id, isPrivate); setSheetState(() {}); },
           onNewTab: (isPrivate) { onNewTab(isPrivate); Navigator.of(sCtx).pop(); },
+          onCloseAll: onCloseAll,
         ),
       ),
     );

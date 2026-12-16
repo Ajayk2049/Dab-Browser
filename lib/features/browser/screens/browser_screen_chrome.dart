@@ -111,35 +111,33 @@ mixin _BrowserChromeMixin on _BrowserCoreMixin, State<BrowserScreen> {
   }
 
   void _openMenu() {
-    if (_isMenuOpen) return;
-    setState(() {
-      _isMenuOpen = true;
-      // Fallback: if the offstage warm-up did not run, mount now so the tap
-      // always shows the menu.
-      _menuCardMounted = true;
-    });
+    if (_menuOpenNotifier.value) return;
+    // Fallback: if the offstage warm-up did not run, mount now so the tap
+    // always shows the menu without calling setState on BrowserScreen.
+    if (!_menuCardMountedNotifier.value) {
+      _menuCardMountedNotifier.value = true;
+    }
+    _menuOpenNotifier.value = true;
   }
 
   void _closeMenu() {
-    if (!_isMenuOpen) return;
-    setState(() => _isMenuOpen = false);
+    if (!_menuOpenNotifier.value) return;
+    _menuOpenNotifier.value = false;
   }
 
   /// Mount the menu offstage as soon as a web tab is active so its first
   /// layout/text pass happens during page setup, not on the user's first tap.
   void _ensureMenuCardMounted() {
-    if (_menuCardMounted || _activeTab.isHome || !mounted) return;
+    if (_menuCardMountedNotifier.value || _activeTab.isHome || !mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _menuCardMounted || _activeTab.isHome) return;
+      if (!mounted || _menuCardMountedNotifier.value || _activeTab.isHome) return;
       final warmPaint = !PlatformViewRendering.useHcpp;
-      setState(() {
-        _menuCardMounted = true;
-        _menuPaintWarmup = warmPaint;
-      });
+      _menuPaintWarmupNotifier.value = warmPaint;
+      _menuCardMountedNotifier.value = true;
       if (warmPaint) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _menuPaintWarmup) {
-            setState(() => _menuPaintWarmup = false);
+          if (mounted && _menuPaintWarmupNotifier.value) {
+            _menuPaintWarmupNotifier.value = false;
           }
         });
       }

@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.dab.browser"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -17,13 +17,31 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = "com.dab.browser"
-        // GeckoView requires minimum SDK 24
-        minSdk = 24
+        // GeckoView 162 requires minimum SDK 26 (Android 8.0+)
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        create("stable") {
+            dimension = "channel"
+            resValue("string", "app_name", "Dab Browser")
+        }
+        create("beta") {
+            dimension = "channel"
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta"
+            resValue("string", "app_name", "Dab Browser Beta")
+        }
     }
 
     val keystoreProperties = Properties()
@@ -80,12 +98,15 @@ android {
     }
 
     applicationVariants.all {
-        val variantName = name
+        val isBeta = name.contains("beta", ignoreCase = true)
+        val isRelease = name.contains("release", ignoreCase = true)
+        val releaseChannel = if (isBeta) "Dab_Browser_Beta" else "Dab_Browser"
+        val buildTypeName = if (isRelease) "release" else "debug"
         outputs.all {
             val abi = filters.find { it.filterType == com.android.build.OutputFile.ABI }?.identifier
             val suffix = if (abi != null) "_$abi" else ""
             (this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl)?.outputFileName =
-                "Dab_Browser_${variantName}${suffix}.apk"
+                "${releaseChannel}_${buildTypeName}${suffix}.apk"
         }
     }
 }
@@ -101,8 +122,9 @@ flutter {
 }
 
 dependencies {
-    implementation("org.mozilla.geckoview:geckoview:144.0.20251027123126")
+    implementation("org.mozilla.geckoview:geckoview:162.0.20261204170453")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")

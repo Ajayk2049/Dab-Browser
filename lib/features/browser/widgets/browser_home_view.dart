@@ -5,6 +5,7 @@ import '../../../theme/tokens/app_colors.dart';
 import '../../../theme/tokens/app_radius.dart';
 import '../../../theme/tokens/app_spacing.dart';
 import '../../../theme/tokens/app_typography.dart';
+import '../../../theme/widgets/bouncy_motion.dart';
 import '../../settings/services/homepage_settings_service.dart';
 import '../models/home_content_item.dart';
 import 'quick_link_squircle.dart';
@@ -37,7 +38,9 @@ class BrowserHomeView extends StatelessWidget {
 
     final bgColor = isDark ? AppColors.homeBackgroundDark : AppColors.homeBackgroundLight;
     final cardBg = isDark ? const Color(0xFF131722) : colorScheme.surfaceContainerLowest;
-    final borderColor = isDark ? const Color(0xFF1E293B) : colorScheme.outlineVariant.withValues(alpha: 0.4);
+    final borderColor = isDark
+        ? const Color(0xFF1E293B).withValues(alpha: 0.65)
+        : colorScheme.outlineVariant.withValues(alpha: 0.24);
 
     return ListenableBuilder(
       listenable: HomepageSettingsService.instance,
@@ -49,45 +52,59 @@ class BrowserHomeView extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: ResponsiveLayout.homeContentMaxWidth),
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4, vertical: AppSpacing.x6),
-            children: [
-              Text(
-                'Explore & Discover',
-                style: AppTypography.displaySm.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              if (hs.showTopSites) ...[
-                const SizedBox(height: AppSpacing.x4),
-                _buildQuickLinksGrid(colorScheme, isDark, borderColor),
-              ],
-              if (hs.showBookmarksBar) ...[
-                const SizedBox(height: AppSpacing.x6),
-                _buildSectionHeader(
-                  title: 'Bookmarks',
-                  trailing: TextButton(
-                    onPressed: onSeeAllBookmarks,
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            child: StaggeredPopInScope(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4, vertical: AppSpacing.x6),
+                children: [
+                  StaggeredPopInItem(
+                    index: 0,
                     child: Text(
-                      'See all (${bookmarks.length})',
-                      style: AppTypography.bodyXs.copyWith(color: colorScheme.primary, fontWeight: FontWeight.w600),
+                      'Explore & Discover',
+                      style: AppTypography.displaySm.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                  colorScheme: colorScheme,
-                ),
-                const SizedBox(height: AppSpacing.x2),
-                _buildCardList(
-                  bookmarks,
-                  cardBg,
-                  borderColor,
-                  colorScheme,
-                  PhosphorIcons.bookmarkSimple,
-                  'No bookmarks yet. Tap the star icon to bookmark pages.',
-                ),
-              ],
-            ],
+                  if (hs.showTopSites) ...[
+                    const SizedBox(height: AppSpacing.x4),
+                    StaggeredPopInItem(
+                      index: 1,
+                      child: _buildQuickLinksGrid(colorScheme, isDark, borderColor),
+                    ),
+                  ],
+                  if (hs.showBookmarksBar) ...[
+                    const SizedBox(height: AppSpacing.x6),
+                    StaggeredPopInItem(
+                      index: 2,
+                      child: _buildSectionHeader(
+                        title: 'Bookmarks',
+                        trailing: TextButton(
+                          onPressed: onSeeAllBookmarks,
+                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                          child: Text(
+                            'See all (${bookmarks.length})',
+                            style: AppTypography.bodyXs.copyWith(color: colorScheme.primary, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        colorScheme: colorScheme,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.x2),
+                    StaggeredPopInItem(
+                      index: 3,
+                      child: _buildCardList(
+                        bookmarks,
+                        cardBg,
+                        borderColor,
+                        colorScheme,
+                        PhosphorIcons.bookmarkSimple,
+                        'No bookmarks yet. Tap the star icon to bookmark pages.',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         );

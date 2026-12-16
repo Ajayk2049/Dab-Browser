@@ -103,10 +103,17 @@ class GeckoBrowserController {
 
   /// Reports the system navigation-bar inset and keyboard state so Gecko can
   /// size the page viewport between the app's top and bottom chrome.
-  Future<void> setChromeMetrics(double bottomInset, {required bool keyboardOpen}) async {
+  Future<void> setChromeMetrics(
+    double bottomInset, {
+    required bool keyboardOpen,
+    String toolbarPosition = 'bottom',
+    int? surfaceColor,
+  }) async {
     await _channel?.invokeMethod('setChromeMetrics', {
       'bottomInset': bottomInset,
       'keyboardOpen': keyboardOpen,
+      'toolbarPosition': toolbarPosition,
+      'surfaceColor': ?surfaceColor,
     });
   }
 }
@@ -312,6 +319,9 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
       // navigation bar and shrink to the area above the keyboard when open.
       'bottomInset': mediaQuery.padding.bottom,
       'keyboardOpen': mediaQuery.viewInsets.bottom > 0,
+      'toolbarPosition': mediaQuery.size.shortestSide >= 600
+          ? 'tablet'
+          : AppearanceSettingsService.instance.toolbarPosition.name,
       // Native pull-to-refresh styling (the gesture is handled inside the
       // Android view because it owns all touch events on the web page).
       'surfaceColor': colorScheme.surface.toARGB32(),

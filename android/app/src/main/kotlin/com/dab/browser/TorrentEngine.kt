@@ -123,8 +123,28 @@ class TorrentEngine(
 
         val selectedSet = parseSelectedIndices(task.selectedFileIndicesJson)
         val cachedMag = if (task.url.startsWith("magnet:", true)) {
-            TorrentMetadataHelper.cachedMagnetFile(context, task.url)
+            val immediate = TorrentMetadataHelper.cachedMagnetFile(context, task.url)
+            if (immediate != null) {
+                immediate
+            } else {
+                // If the start popup kicked off fetchMagnet for this infoHash,
+                // wait for it to finish before touching the session. Otherwise
+                // session.find(sha1) adopts fetchMagnet's temporary handle and
+                // stalls once libtorrent removes it on completion/timeout.
+                val inFlight = TorrentMetadataHelper.getInFlightMagnetFetch(task.url)
+                if (inFlight != null) {
+                    while (!inFlight.isDone) {
+                        if (isPaused.get() || isCanceled.get()) return@withContext
+                        delay(200)
+                    }
+                    runCatching { inFlight.get() }.getOrNull()
+                        ?: TorrentMetadataHelper.cachedMagnetFile(context, task.url)
+                } else {
+                    null
+                }
+            }
         } else null
+        if (isPaused.get() || isCanceled.get()) return@withContext
         val resolvedTi = when {
             cachedMag != null -> runCatching { TorrentInfo(cachedMag) }.getOrNull()
             !task.url.startsWith("magnet:", true) -> TorrentMetadataHelper.resolveTorrentInfo(context, task.url, task.referer)?.first
@@ -183,7 +203,17 @@ class TorrentEngine(
         var completed = false
         while (!completed && !isPaused.get() && !isCanceled.get()) {
             delay(1000)
-            if (!th.isValid) break
+            if (!th.isValid) {
+                if (!isPaused.get() && !isCanceled.get() && !completed) {
+                    commitActiveElapsed()
+                    task.status = DownloadStatus.FAILED
+                    task.errorMessage = "Torrent session was interrupted. Tap resume to retry."
+                    task.speedBytesPerSec = 0L
+                    task.uploadSpeedBytesPerSec = 0L
+                    onProgressUpdate(task)
+                }
+                break
+            }
             val status = th.status()
 
             task.seeders = status.numSeeds()
@@ -257,16 +287,26 @@ class TorrentEngine(
             val progress = th.fileProgress()
             val priorities = try { th.filePriorities() } catch (_: Exception) { null }
             val count = ti.numFiles()
+            val baseDir = File(task.destinationPath).parentFile
+                ?: File("/storage/emulated/0/Download/Dab Browser")
             (0 until count).map { i ->
                 val relPath = files.filePath(i)
                 val name = files.fileName(i)
                 val size = files.fileSize(i)
                 val downloaded = if (i < progress.size) progress[i] else 0L
                 val selected = priorities == null || i >= priorities.size || priorities[i] != Priority.IGNORE
+                val directFile = File(baseDir, relPath)
+                val nestedFile = File(File(task.destinationPath), relPath)
+                val absolutePath = when {
+                    directFile.exists() -> directFile.absolutePath
+                    nestedFile.exists() -> nestedFile.absolutePath
+                    else -> directFile.absolutePath
+                }
                 mapOf(
                     "index" to i,
                     "name" to name,
                     "path" to relPath,
+                    "absolutePath" to absolutePath,
                     "sizeBytes" to size,
                     "downloadedBytes" to downloaded,
                     "selected" to selected

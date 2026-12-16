@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../theme/tokens/app_radius.dart';
 import '../../../theme/tokens/app_typography.dart';
+import '../../../theme/widgets/bouncy_motion.dart';
 
 /// Tab counter that replaces the old downloads shortcut in the omnibox toolbar.
 ///
@@ -33,31 +34,36 @@ class BrowserTabsButton extends StatelessWidget {
 
     return Tooltip(
       message: tabCount == 1 ? '1 tab' : '$tabCount tabs',
-      child: SizedBox(
-        width: _tapSize,
-        height: _tapSize,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(AppRadius.m3Md),
-          child: Center(
-            child: Container(
-              width: _chipSize,
-              height: _chipSize,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.m3Md),
-                border: Border.all(
-                  color: colorScheme.outlineVariant,
-                  width: 1.4,
+      child: BouncyTap(
+        pressedScale: 0.94,
+        overGeckoView: true,
+        child: SizedBox(
+          width: _tapSize,
+          height: _tapSize,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(AppRadius.m3Md),
+            child: Center(
+              child: Container(
+                width: _chipSize,
+                height: _chipSize,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.m3Md),
+                  border: Border.all(
+                    color: colorScheme.outlineVariant,
+                    width: 1.4,
+                  ),
                 ),
-              ),
-              child: Text(
-                '$tabCount',
-                textAlign: TextAlign.center,
-                style: AppTypography.bodySm.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1,
-                  color: colorScheme.onSurface,
+                child: AnimatedTabCount(
+                  count: tabCount,
+                  textAlign: TextAlign.center,
+                  overGeckoView: true,
+                  style: AppTypography.bodySm.copyWith(
+                    fontWeight: FontWeight.w700,
+                    height: 1,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
               ),
             ),

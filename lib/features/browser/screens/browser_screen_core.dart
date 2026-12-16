@@ -25,9 +25,10 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
   bool _isChromeVisible = true, _isAddressBarFocused = false, _isTabsSheetOpen = false;
   bool _sessionRestored = false;
   String? _pendingShortcutAction;
-  bool _isMenuOpen = false;
-  bool _menuCardMounted = false;
-  bool _menuPaintWarmup = false;
+  final ValueNotifier<bool> _menuOpenNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _menuCardMountedNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _menuPaintWarmupNotifier = ValueNotifier<bool>(false);
+  bool get _isMenuOpen => _menuOpenNotifier.value;
   Widget? _menuOverlayWidget;
   String _menuOverlayKey = '';
   late String _activeTabId;
@@ -40,6 +41,8 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
   String? _fullscreenOrientation;
   double? _lastChromeMetricsInset;
   bool? _lastChromeMetricsKeyboardOpen;
+  String? _lastChromeMetricsToolbarPosition;
+  int? _lastChromeMetricsSurfaceColor;
 
   SearchEngine get _selectedEngine => SearchEngineSettingsService.instance.settings.defaultEngine;
   List<BrowserTabSession> get _activeTabs => _isPrivateMode ? _privateTabs : _normalTabs;
@@ -115,22 +118,58 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
 
   /// Push the current system-navigation/keyboard metrics to every live
   /// GeckoView so its page viewport matches the area between the app's bars.
-  void _syncChromeMetrics() {
+  void _syncChromeMetrics({bool force = false}) {
     if (!mounted) return;
     final mq = MediaQuery.of(context);
     final inset = mq.padding.bottom;
     final keyboardOpen = mq.viewInsets.bottom > 0;
-    if (_lastChromeMetricsInset == inset && _lastChromeMetricsKeyboardOpen == keyboardOpen) return;
+    final pos = ResponsiveLayout.isTablet(context)
+        ? 'tablet'
+        : AppearanceSettingsService.instance.toolbarPosition.name;
+    final surfaceColor = Theme.of(context).colorScheme.surface.toARGB32();
+    if (!force &&
+        _lastChromeMetricsInset == inset &&
+        _lastChromeMetricsKeyboardOpen == keyboardOpen &&
+        _lastChromeMetricsToolbarPosition == pos &&
+        _lastChromeMetricsSurfaceColor == surfaceColor) {
+      return;
+    }
     _lastChromeMetricsInset = inset;
     _lastChromeMetricsKeyboardOpen = keyboardOpen;
-    for (final tab in <BrowserTabSession>[..._normalTabs, ..._privateTabs]) {
-      unawaited(tab.controller.setChromeMetrics(inset, keyboardOpen: keyboardOpen));
+    _lastChromeMetricsToolbarPosition = pos;
+    _lastChromeMetricsSurfaceColor = surfaceColor;
+    // Sync only the active web tab to avoid waking background PlatformViews.
+    if (!_activeTab.isHome && !_activeTab.isInternalPage) {
+      unawaited(
+        _activeTab.controller.setChromeMetrics(
+          inset,
+          keyboardOpen: keyboardOpen,
+          toolbarPosition: pos,
+          surfaceColor: surfaceColor,
+        ),
+      );
     }
+  }
+
+  void _syncForceDark() {
+    if (!mounted) return;
+    final mode = AppearanceSettingsService.instance.themeMode;
+    final isDark = mode == ThemeMode.dark ||
+        (mode == ThemeMode.system &&
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+    unawaited(
+      WebExtensionService.instance.setForceDark(
+        enabled: isDark,
+        preferredColorScheme: mode.name,
+      ),
+    );
   }
 
   void _syncData() {
     // Only home content changed; keep live GeckoView widgets cached.
     _tabViewCache.removeWhere((_, cached) => cached.isHome);
+    _syncChromeMetrics();
+    _syncForceDark();
     if (mounted) setState(() {});
   }
 

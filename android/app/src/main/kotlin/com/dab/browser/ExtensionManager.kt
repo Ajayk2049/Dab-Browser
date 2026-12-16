@@ -1,6 +1,5 @@
 package com.dab.browser
 
-import android.app.AlertDialog
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
@@ -25,6 +24,9 @@ class ExtensionManager(
 
         @Volatile
         private var shared: ExtensionManager? = null
+
+        @Volatile
+        private var forceDarkEnabled: Boolean = false
 
         /// Forwards a sniffed stream URL reported by a browser session to Dart.
         @JvmStatic
@@ -53,14 +55,30 @@ class ExtensionManager(
 
     @Volatile
     private var snifferExt: WebExtension? = null
+    @Volatile
+    private var runtimeInitialized = false
     private val pendingSessions = mutableListOf<GeckoSession>()
     private val backgroundPlayPorts = java.util.concurrent.CopyOnWriteArraySet<WebExtension.Port>()
 
     init {
         shared = this
+        forceDarkEnabled = prefs.getBoolean("force_dark_enabled", false)
         channel.setMethodCallHandler(this)
-        setupPromptDelegate()
+    }
 
+    /// Initializes GeckoRuntime-backed extension state after the first Flutter
+    /// frame renders so cold launch never blocks the splash screen.
+    fun ensureInitialized() {
+        if (runtimeInitialized) return
+        runtimeInitialized = true
+        val savedScheme = prefs.getString("preferred_color_scheme", "system") ?: "system"
+        val geckoScheme = when (savedScheme) {
+            "dark" -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            "light" -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+            else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+        }
+        runCatching { runtime.settings.preferredColorScheme = geckoScheme }
+        setupPromptDelegate()
         runOnUiThread {
             ensureGoogleSearchFixer()
             ensureMediaSniffer()
@@ -112,6 +130,7 @@ class ExtensionManager(
                 for (s in pendingSessions.toList()) bindSniffer(ext, s)
                 pendingSessions.clear()
                 broadcastBackgroundPlayConfig(BrowserMediaCoordinator.shouldKeepPageVisible(), false)
+                broadcastForceDarkConfig(forceDarkEnabled)
             }
         }, { err ->
             Log.w("ExtDebug", "MediaSniffer ensureBuiltIn failed (attempt $attempt): ${err?.message}")
@@ -126,6 +145,7 @@ class ExtensionManager(
     /// GeckoSession needs its own delegate for the same native app name.
     fun attachSnifferSession(session: GeckoSession) {
         runOnUiThread {
+            ensureInitialized()
             val ext = snifferExt
             if (ext != null) bindSniffer(ext, session) else pendingSessions.add(session)
         }
@@ -194,6 +214,11 @@ class ExtensionManager(
                     }
                     return GeckoResult.fromValue(cfg)
                 }
+                if (type == "getForceDarkConfig") {
+                    return GeckoResult.fromValue(
+                        org.json.JSONObject().apply { put("enabled", forceDarkEnabled) }
+                    )
+                }
                 if (type == "error") {
                     Log.w("ExtDebug", "MediaSniffer script error: ${str("message")}")
                     return null
@@ -250,13 +275,36 @@ class ExtensionManager(
                     backgroundPlayPorts.remove(p)
                 }
             })
-            runCatching {
-                val payload = org.json.JSONObject().apply {
-                    put("type", "backgroundPlayConfig")
-                    put("enabled", BrowserMediaCoordinator.shouldKeepPageVisible())
-                    put("inPip", BrowserMediaCoordinator.isInPipMode)
+            // Post on next main-loop turn so JS `port.onMessage.addListener`
+            // is guaranteed to be attached before the initial config arrives.
+            runOnUiThread {
+                runCatching {
+                    val payload = org.json.JSONObject().apply {
+                        put("type", "backgroundPlayConfig")
+                        put("enabled", BrowserMediaCoordinator.shouldKeepPageVisible())
+                        put("inPip", BrowserMediaCoordinator.isInPipMode)
+                    }
+                    port.postMessage(payload)
+                    val darkPayload = org.json.JSONObject().apply {
+                        put("type", "forceDarkConfig")
+                        put("enabled", forceDarkEnabled)
+                    }
+                    port.postMessage(darkPayload)
                 }
-                port.postMessage(payload)
+            }
+        }
+    }
+
+    fun broadcastForceDarkConfig(enabled: Boolean) {
+        forceDarkEnabled = enabled
+        prefs.edit().putBoolean("force_dark_enabled", enabled).apply()
+        val payload = org.json.JSONObject().apply {
+            put("type", "forceDarkConfig")
+            put("enabled", enabled)
+        }
+        backgroundPlayPorts.forEach { port ->
+            runCatching { port.postMessage(payload) }.onFailure {
+                backgroundPlayPorts.remove(port)
             }
         }
     }
@@ -344,11 +392,20 @@ class ExtensionManager(
                 dispatchResult("onInstallPrompt") {
                     val name = ext.metaData.name ?: "Unknown Extension"
                     val allPerms = (perms.toList() + origins.toList()).filter { it.isNotEmpty() }
-                    val msg = if (allPerms.isNotEmpty()) "Permissions:\nâ€¢ " + allPerms.joinToString("\nâ€¢ ") else "No special permissions."
-                    AlertDialog.Builder(context).setTitle("Add $name?").setMessage(msg)
-                        .setPositiveButton("Add") { _, _ -> result.complete(WebExtension.PermissionPromptResponse(true, true, true)) }
-                        .setNegativeButton("Cancel") { _, _ -> result.complete(WebExtension.PermissionPromptResponse(false, false, false)) }
-                        .setOnCancelListener { result.complete(WebExtension.PermissionPromptResponse(false, false, false)) }.show()
+                    ExtensionPromptDialog.show(
+                        context = context,
+                        title = "Add $name?",
+                        subtitle = if (allPerms.isNotEmpty()) {
+                            "This extension is requesting permission to:"
+                        } else {
+                            "This extension does not require any special permissions."
+                        },
+                        permissions = allPerms,
+                        positiveLabel = "Add",
+                        negativeLabel = "Cancel",
+                        onPositive = { result.complete(WebExtension.PermissionPromptResponse(true, true, true)) },
+                        onNegative = { result.complete(WebExtension.PermissionPromptResponse(false, false, false)) },
+                    )
                 }
                 return result
             }
@@ -365,11 +422,20 @@ class ExtensionManager(
                 dispatchResult("onUpdatePrompt") {
                     val name = ext.metaData.name ?: "Extension"
                     val all = (perms.toList() + origins.toList()).filter { it.isNotEmpty() }
-                    val msg = if (all.isNotEmpty()) "Update requires:\nâ€¢ " + all.joinToString("\nâ€¢ ") else "Update $name?"
-                    AlertDialog.Builder(context).setTitle("Update $name?").setMessage(msg)
-                        .setPositiveButton("Update") { _, _ -> result.complete(AllowOrDeny.ALLOW) }
-                        .setNegativeButton("Skip") { _, _ -> result.complete(AllowOrDeny.DENY) }
-                        .setOnCancelListener { result.complete(AllowOrDeny.DENY) }.show()
+                    ExtensionPromptDialog.show(
+                        context = context,
+                        title = "Update $name?",
+                        subtitle = if (all.isNotEmpty()) {
+                            "This update requests the following permissions:"
+                        } else {
+                            "Install the latest version of $name?"
+                        },
+                        permissions = all,
+                        positiveLabel = "Update",
+                        negativeLabel = "Skip",
+                        onPositive = { result.complete(AllowOrDeny.ALLOW) },
+                        onNegative = { result.complete(AllowOrDeny.DENY) },
+                    )
                 }
                 return result
             }
@@ -377,6 +443,11 @@ class ExtensionManager(
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method != "setForceDark") {
+            ensureInitialized()
+        } else if (GeckoRuntimeProvider.isInitialized()) {
+            ensureInitialized()
+        }
         when (call.method) {
             "install" -> {
                 val url = call.argument<String>("url") ?: ""
@@ -426,6 +497,25 @@ class ExtensionManager(
                     }, { err -> dispatchResult(call.method) { result.error("DISABLE_ERROR", err?.message, null) } })
                     else dispatchResult(call.method) { result.error("NOT_FOUND", "Extension $id not found", null) }
                 }
+            }
+            "setForceDark" -> {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                val scheme = call.argument<String>("preferredColorScheme") ?: "system"
+                prefs.edit()
+                    .putBoolean("force_dark_enabled", enabled)
+                    .putString("preferred_color_scheme", scheme)
+                    .apply()
+                forceDarkEnabled = enabled
+                if (GeckoRuntimeProvider.isInitialized()) {
+                    val geckoScheme = when (scheme) {
+                        "dark" -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+                        "light" -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+                        else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+                    }
+                    runCatching { runtime.settings.preferredColorScheme = geckoScheme }
+                    broadcastForceDarkConfig(enabled)
+                }
+                dispatchResult(call.method) { result.success(true) }
             }
             "uninstall" -> {
                 val id = call.argument<String>("id") ?: ""

@@ -1,7 +1,6 @@
 package com.dab.browser
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -211,10 +210,16 @@ object ExternalAppLinkHandler {
                 ), onUserChoice)
                 return@runOnUiThread
             }
-            AlertDialog.Builder(activity).setTitle("Open in $appLabel?").setMessage("This link wants to open in $appLabel outside Dab Browser.")
-                .setPositiveButton("Open") { _, _ -> onUserChoice(true) }
-                .setNegativeButton("Cancel") { _, _ -> onUserChoice(false) }
-                .setOnCancelListener { onUserChoice(false) }.show()
+            ExtensionPromptDialog.show(
+                context = activity,
+                title = "Open in $appLabel?",
+                subtitle = "This link wants to open in $appLabel outside Dab Browser.",
+                permissions = emptyList(),
+                positiveLabel = "Open",
+                negativeLabel = "Cancel",
+                onPositive = { onUserChoice(true) },
+                onNegative = { onUserChoice(false) },
+            )
         }
     }
 

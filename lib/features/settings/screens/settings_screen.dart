@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../shared/utils/responsive_layout.dart';
 import '../../browser/widgets/browser_toast.dart';
 import '../../downloads/services/download_preferences_service.dart';
+import '../models/appearance_settings_model.dart';
 import '../models/settings_search_entry.dart';
 import '../services/app_version_service.dart';
 import '../services/appearance_settings_service.dart';
@@ -220,16 +221,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     onTap: () => _openSubRoute('/settings/tabs'),
                   ),
                   SettingsRowItem(
-                    icon: PhosphorIcons.arrowsHorizontal,
-                    title: 'Page layout',
-                    subtitle: behaviorService.preventHorizontalOverflow
-                        ? 'Fit wide pages to screen'
-                        : 'Wide pages can scroll sideways',
-                    trailing: _buildChevron(isDark),
-                    isSelected: isLandscapeTablet && _selectedRoute == '/settings/page-layout',
-                    onTap: () => _openSubRoute('/settings/page-layout'),
-                  ),
-                  SettingsRowItem(
                     icon: PhosphorIcons.magnifyingGlass,
                     title: 'Default search engine',
                     subtitle: 'Pick the engine that powers the omnibox',
@@ -306,6 +297,18 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     ),
                     isSelected: isLandscapeTablet && _selectedRoute == '/settings/text-size',
                     onTap: () => _openSubRoute('/settings/text-size'),
+                  ),
+                  SettingsRowItem(
+                    icon: appearanceService.toolbarPosition == ToolbarPosition.bottom
+                        ? PhosphorIcons.alignBottom
+                        : PhosphorIcons.alignTop,
+                    title: 'Toolbar position',
+                    subtitle: 'Place the browser bar at the bottom or top',
+                    trailing: _buildValueWithChevron(
+                      appearanceService.toolbarPosition.label,
+                      isDark,
+                    ),
+                    onTap: () => _showToolbarPositionSheet(appearanceService, isDark),
                   ),
                 ],
               ),
@@ -433,6 +436,68 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
     return 'Auto-start all downloads';
   }
 
+  Future<void> _showToolbarPositionSheet(
+    AppearanceSettingsService service,
+    bool isDark,
+  ) async {
+    final bg = isDark ? const Color(0xFF131722) : Colors.white;
+    final fg = isDark ? Colors.white : const Color(0xFF0F172A);
+    final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: muted.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Toolbar position',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: fg),
+              ),
+              const SizedBox(height: 12),
+              for (final pos in ToolbarPosition.values)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  leading: Icon(
+                    pos == ToolbarPosition.bottom ? PhosphorIcons.alignBottom : PhosphorIcons.alignTop,
+                    color: fg,
+                  ),
+                  title: Text(pos.label, style: TextStyle(fontWeight: FontWeight.w600, color: fg)),
+                  subtitle: Text(pos.description, style: TextStyle(fontSize: 12, color: muted)),
+                  trailing: service.toolbarPosition == pos
+                      ? Icon(PhosphorIcons.checkCircleFill, color: fg)
+                      : null,
+                  onTap: () {
+                    service.setToolbarPosition(pos);
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSectionHeader(String title, Color color) {
     return Padding(
       padding: const EdgeInsets.only(left: 4.0, bottom: 8.0),
@@ -515,19 +580,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
       ),
       SettingsSearchEntry(
         section: 'Browsing',
-        keywords: const ['horizontal', 'sideways', 'overflow', 'width', 'fit', 'layout', 'scroll'],
-        row: SettingsRowItem(
-          icon: PhosphorIcons.arrowsHorizontal,
-          title: 'Page layout',
-          subtitle: behaviorService.preventHorizontalOverflow
-              ? 'Fit wide pages to screen'
-              : 'Wide pages can scroll sideways',
-          trailing: _buildChevron(isDark),
-          onTap: () => _openSubRoute('/settings/page-layout'),
-        ),
-      ),
-      SettingsSearchEntry(
-        section: 'Browsing',
         keywords: const ['google', 'duckduckgo', 'bing', 'brave', 'startpage', 'safe search', 'suggestions'],
         row: SettingsRowItem(
           icon: PhosphorIcons.magnifyingGlass,
@@ -590,6 +642,19 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           subtitle: 'Scale page text for easier reading',
           trailing: _buildValueWithChevron('${appearanceService.textZoomPercent}%', isDark),
           onTap: () => _openSubRoute('/settings/text-size'),
+        ),
+      ),
+      SettingsSearchEntry(
+        section: 'Appearance',
+        keywords: const ['toolbar', 'bar', 'address', 'bottom', 'top', 'position', 'location'],
+        row: SettingsRowItem(
+          icon: appearanceService.toolbarPosition == ToolbarPosition.bottom
+              ? PhosphorIcons.alignBottom
+              : PhosphorIcons.alignTop,
+          title: 'Toolbar position',
+          subtitle: 'Place the browser bar at the bottom or top',
+          trailing: _buildValueWithChevron(appearanceService.toolbarPosition.label, isDark),
+          onTap: () => _showToolbarPositionSheet(appearanceService, isDark),
         ),
       ),
       SettingsSearchEntry(

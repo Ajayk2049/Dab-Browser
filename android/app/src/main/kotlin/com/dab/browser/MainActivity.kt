@@ -218,7 +218,10 @@ class MainActivity : FlutterActivity() {
                 "warmupGecko" -> {
                     ensureDownloadServiceBound()
                     CoroutineScope(Dispatchers.Default).launch {
-                        try { GeckoRuntimeProvider.get(applicationContext) } catch (_: Exception) {}
+                        try {
+                            GeckoRuntimeProvider.get(applicationContext)
+                            runOnUiThread { extensionManager?.ensureInitialized() }
+                        } catch (_: Exception) {}
                     }
                     result.success(true)
                 }
@@ -455,6 +458,10 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread { result.success(files) }
                     }
                 }
+                "openDownloadedFile" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    result.success(DownloadShareHelper.openFile(this, path))
+                }
                 "shareFiles" -> {
                     val paths = call.argument<List<*>>("paths")?.mapNotNull { it as? String } ?: emptyList()
                     val title = call.argument<String>("title")
@@ -536,7 +543,15 @@ class MainActivity : FlutterActivity() {
                                     runCatching { file.delete() }
                                     result.success("SHA256_MISMATCH")
                                 } else {
-                                    result.success(AppUpdateInstaller.launchInstaller(this@MainActivity, file))
+                                    val apkPackage = packageManager
+                                        .getPackageArchiveInfo(file.absolutePath, 0)
+                                        ?.packageName
+                                    if (apkPackage != null && apkPackage != packageName) {
+                                        runCatching { file.delete() }
+                                        result.success("PACKAGE_MISMATCH")
+                                    } else {
+                                        result.success(AppUpdateInstaller.launchInstaller(this@MainActivity, file))
+                                    }
                                 }
                             }
                         }

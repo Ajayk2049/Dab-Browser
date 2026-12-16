@@ -176,9 +176,51 @@ mixin _BrowserNavigationMixin
     _activeTab.controller.setDesktopMode(next);
   }
 
+  void _swipeSwitchTab(int delta) {
+    final pool = _activeTabs;
+    if (pool.length <= 1) return;
+    final idx = pool.indexWhere((t) => t.id == _activeTabId);
+    if (idx < 0) return;
+    final nextIdx = (idx + delta + pool.length) % pool.length;
+    _selectTab(pool[nextIdx].id);
+  }
+
+  void _toggleQuickDarkMode() {
+    final isCurrentlyDark = Theme.of(context).brightness == Brightness.dark;
+    final nextMode = isCurrentlyDark ? ThemeMode.light : ThemeMode.dark;
+    unawaited(AppearanceSettingsService.instance.setThemeMode(nextMode));
+    unawaited(
+      WebExtensionService.instance.setForceDark(
+        enabled: nextMode == ThemeMode.dark,
+        preferredColorScheme: nextMode.name,
+      ),
+    );
+  }
+
   void _handleMenuAction(BrowserMenuAction action) {
     if (action == BrowserMenuAction.forward) {
       if (_activeTab.canGoForward) _activeTab.controller.goForward();
+    } else if (action == BrowserMenuAction.refresh) {
+      if (!_activeTab.isHome) {
+        setState(() => _activeTab.pageError = null);
+        unawaited(_activeTab.controller.retry());
+      }
+    } else if (action == BrowserMenuAction.newTab) {
+      _newTab();
+    } else if (action == BrowserMenuAction.newPrivateTab) {
+      if (_activeTab.isHome && !_isPrivateMode) {
+        final prevId = _activeTab.id;
+        _newTab(true, false);
+        _closeTab(prevId, false);
+      } else {
+        _newTab(true, true);
+      }
+    } else if (action == BrowserMenuAction.downloads) {
+      unawaited(_openDownloads());
+    } else if (action == BrowserMenuAction.bookmark) {
+      if (!_activeTab.isHome) _toggleBookmark();
+    } else if (action == BrowserMenuAction.darkMode) {
+      _toggleQuickDarkMode();
     } else if (action == BrowserMenuAction.findInPage) {
       if (_activeTab.isHome) {
         _showToast('Open a webpage to find text', icon: PhosphorIcons.magnifyingGlassPlus);

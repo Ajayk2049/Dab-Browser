@@ -18,6 +18,7 @@ class AppearanceSettingsService extends ChangeNotifier {
   ThemeMode get themeMode => _settings.themeMode;
   int get textZoomPercent => _settings.textZoomPercent;
   double get fontSizeFactor => _settings.fontSizeFactor;
+  ToolbarPosition get toolbarPosition => _settings.toolbarPosition;
 
   /// Callback registered by Gecko runtime / browser session to update text zoom live.
   static void Function(double factor)? onFontSizeFactorChanged;
@@ -50,6 +51,13 @@ class AppearanceSettingsService extends ChangeNotifier {
     _settings = _settings.copyWith(textZoomPercent: clamped);
     notifyListeners();
     onFontSizeFactorChanged?.call(_settings.fontSizeFactor);
+    await _persist();
+  }
+
+  Future<void> setToolbarPosition(ToolbarPosition position) async {
+    if (_settings.toolbarPosition == position) return;
+    _settings = _settings.copyWith(toolbarPosition: position);
+    notifyListeners();
     await _persist();
   }
 

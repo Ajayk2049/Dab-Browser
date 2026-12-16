@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../browser/models/search_engine.dart';
 import '../../../theme/tokens/app_radius.dart';
+import 'onboarding_animations.dart';
 
 /// Shared UI primitives for the 4-step Onboarding flow matching Browser_UI_mockup.fig.
 class OnboardingHeaderBar extends StatelessWidget {
@@ -54,9 +55,10 @@ class OnboardingPageIndicator extends StatelessWidget {
       children: List.generate(count, (index) {
         final active = index == currentPage;
         return AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeOutBack,
           margin: const EdgeInsets.symmetric(horizontal: 3.5),
-          width: active ? 24 : 6,
+          width: active ? 26 : 6,
           height: 6,
           decoration: BoxDecoration(
             color: active
@@ -171,86 +173,106 @@ class OnboardingEngineRow extends StatelessWidget {
     final fg = isDark ? Colors.white : const Color(0xFF0F172A);
     final muted = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: boxBg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: boxBorder),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                letter,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    engine.displayName,
+    final selectedBg = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : const Color(0xFF0F172A).withValues(alpha: 0.04);
+
+    return BouncyPress(
+      pressedScale: 0.985,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            color: isSelected ? selectedBg : Colors.transparent,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: boxBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isSelected ? fg : boxBorder,
+                      width: isSelected ? 1.5 : 1.0,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    letter,
                     style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
                       color: fg,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    domain,
-                    style: TextStyle(fontSize: 12.5, color: muted),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        engine.displayName,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        domain,
+                        style: TextStyle(fontSize: 12.5, color: muted),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                _buildRadio(isSelected, isDark),
+              ],
             ),
-            _buildRadio(isSelected, isDark),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildRadio(bool selected, bool isDark) {
-    if (selected) {
-      return Container(
-        width: 22,
-        height: 22,
-        decoration: BoxDecoration(
-          color: isDark ? Colors.white : const Color(0xFF0F172A),
-          shape: BoxShape.circle,
+    final activeFill = isDark ? Colors.white : const Color(0xFF0F172A);
+    final activeDot = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final inactiveBorder = isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutBack,
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: selected ? activeFill : Colors.transparent,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? activeFill : inactiveBorder,
+          width: 1.5,
         ),
-        alignment: Alignment.center,
+      ),
+      alignment: Alignment.center,
+      child: AnimatedScale(
+        scale: selected ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutBack,
         child: Container(
           width: 8,
           height: 8,
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F172A) : Colors.white,
+            color: activeDot,
             shape: BoxShape.circle,
           ),
-        ),
-      );
-    }
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
-          width: 1.5,
         ),
       ),
     );

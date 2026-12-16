@@ -23,7 +23,6 @@ import '../utils/platform_view_rendering.dart';
 import '../utils/url_helper.dart';
 import '../widgets/app_link_prompt_sheet.dart';
 import '../widgets/browser_address_bar.dart';
-import '../widgets/browser_bottom_bar.dart';
 import '../widgets/browser_context_menu_sheet.dart';
 import '../widgets/browser_error_view.dart';
 import '../widgets/browser_home_view.dart';
@@ -31,6 +30,7 @@ import '../widgets/browser_overflow_menu.dart';
 import '../widgets/browser_shortcut_helper.dart';
 import '../widgets/browser_tab_viewport.dart';
 import '../widgets/browser_toast.dart';
+import '../widgets/browser_unified_bar.dart';
 import '../widgets/find_in_page_bar.dart';
 import '../widgets/floating_media_grabber_button.dart';
 import '../widgets/page_security_sheet.dart';
@@ -51,7 +51,6 @@ part 'browser_screen_view.dart';
 const String _homeUrl = 'Welcome to Dab Browser';
 const MethodChannel _channel = MethodChannel('com.dab/downloader');
 const double _topBarHeight = 60.0;
-const double _bottomBarHeight = 65.0;
 
 /// Pure native GeckoView browser screen with direct delegate control.
 /// Governed by rules.md Â§13, Â§25.1, Â§25.2, Â§25.7, and Â§29.2 (< 300 lines).
@@ -93,6 +92,8 @@ class _BrowserScreenState extends State<BrowserScreen>
     WidgetsBinding.instance.addObserver(this);
     _urlController = TextEditingController(text: '');
     _urlFocusNode = FocusNode();
+    // Keep duration and curve in sync with GeckoPlatformView.kt:
+    // 200L ms + PathInterpolator(0.215f, 0.61f, 0.355f, 1.0f) (easeOutCubic).
     _chromeController = AnimationController(
       vsync: this,
       value: 1.0,
@@ -108,6 +109,10 @@ class _BrowserScreenState extends State<BrowserScreen>
     BookmarksService.instance.addListener(_syncData);
     QuickLinksService.instance.addListener(_syncData);
     SearchEngineSettingsService.instance.addListener(_syncData);
+    AppearanceSettingsService.instance.addListener(_syncData);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncForceDark();
+    });
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'closeAllPrivateTabs') {
         _closeAllPrivateTabs();
@@ -134,6 +139,9 @@ class _BrowserScreenState extends State<BrowserScreen>
     _persistTabsTimer?.cancel();
     _loadProgressNotifier.dispose();
     _mediaVersionNotifier.dispose();
+    _menuOpenNotifier.dispose();
+    _menuCardMountedNotifier.dispose();
+    _menuPaintWarmupNotifier.dispose();
     _fullscreenSub?.cancel();
     _genericMediaSub?.cancel();
     _youtubeMediaSub?.cancel();
@@ -148,6 +156,7 @@ class _BrowserScreenState extends State<BrowserScreen>
     BookmarksService.instance.removeListener(_syncData);
     QuickLinksService.instance.removeListener(_syncData);
     SearchEngineSettingsService.instance.removeListener(_syncData);
+    AppearanceSettingsService.instance.removeListener(_syncData);
     _chromeController.dispose();
     _urlFocusNode.dispose();
     _urlController.dispose();

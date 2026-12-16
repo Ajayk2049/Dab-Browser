@@ -110,6 +110,20 @@ class WebExtensionService extends ChangeNotifier {
     }
   }
 
+  Future<void> setForceDark({
+    required bool enabled,
+    String preferredColorScheme = 'system',
+  }) async {
+    try {
+      await _channel.invokeMethod('setForceDark', {
+        'enabled': enabled,
+        'preferredColorScheme': preferredColorScheme,
+      });
+    } catch (e) {
+      debugPrint('WebExtensionService.setForceDark error: $e');
+    }
+  }
+
   Future<bool> install(String xpiUrl) async {
     try {
       await _channel.invokeMethod('install', {'url': xpiUrl});

@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import '../../../theme/tokens/app_motion.dart';
 import '../../../theme/tokens/app_radius.dart';
 import '../../../theme/tokens/app_spacing.dart';
 import '../../../theme/tokens/app_typography.dart';
+import '../../../theme/widgets/bouncy_motion.dart';
 import '../../settings/services/search_engine_settings_service.dart';
 import '../models/search_engine.dart';
 import '../services/search_suggestions_service.dart';
@@ -26,6 +28,7 @@ class BrowserAddressBar extends StatefulWidget {
   final bool isHome;
   final bool isPrivate;
   final ValueChanged<bool>? onFocusChanged;
+  final EdgeInsetsGeometry? padding;
 
   const BrowserAddressBar({
     super.key,
@@ -43,6 +46,7 @@ class BrowserAddressBar extends StatefulWidget {
     this.isHome = false,
     this.isPrivate = false,
     this.onFocusChanged,
+    this.padding,
   });
 
   @override
@@ -247,12 +251,15 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
       child: CompositedTransformTarget(
         link: _layerLink,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x3, vertical: AppSpacing.x2),
+          padding: widget.padding ??
+              const EdgeInsets.symmetric(horizontal: AppSpacing.x3, vertical: AppSpacing.x2),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
                   height: 44,
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   decoration: BoxDecoration(
@@ -263,34 +270,27 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: isPriv
-                            ? const Icon(PhosphorIcons.eyeglasses, size: 20, color: Colors.white)
-                            : IconButton(
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                                tooltip: widget.onToggleBookmark == null ? null : (widget.isBookmarked ? 'Remove bookmark' : 'Bookmark this page'),
-                                icon: Icon(
-                                  widget.isBookmarked ? PhosphorIcons.starFill : PhosphorIcons.star,
-                                  size: 20,
-                                  color: widget.isBookmarked
-                                      ? const Color(0xFFEAB308)
-                                      : (widget.onToggleBookmark == null ? colorScheme.onSurfaceVariant.withValues(alpha: 0.35) : colorScheme.onSurfaceVariant),
-                                ),
-                                onPressed: widget.onToggleBookmark,
-                              ),
-                      ),
-                      const SizedBox(width: 4),
+                      if (isPriv) ...[
+                        const SizedBox(
+                          width: 32,
+                          height: 36,
+                          child: Icon(PhosphorIcons.eyeglasses, size: 20, color: Colors.white),
+                        ),
+                        const SizedBox(width: 2),
+                      ] else
+                        const SizedBox(width: 6),
                       Tooltip(
                         message: 'View site information',
-                        child: InkWell(
-                          onTap: widget.onOpenPageInfo,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                            child: Icon(PhosphorIcons.lockSimple, size: 16, color: fgVariant),
+                        child: BouncyTap(
+                          pressedScale: 0.94,
+                          overGeckoView: true,
+                          child: InkWell(
+                            onTap: widget.onOpenPageInfo,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                              child: Icon(PhosphorIcons.lockSimple, size: 16, color: fgVariant),
+                            ),
                           ),
                         ),
                       ),
@@ -346,38 +346,51 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: showClear
-                            ? IconButton(
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                                tooltip: 'Clear',
-                                icon: Icon(PhosphorIcons.xCircle, size: 20, color: fgVariant),
-                                onPressed: () {
-                                  widget.controller.clear();
-                                  _suggestions = [];
-                                  _removeOverlay();
-                                },
-                              )
-                            : showStop
-                                ? IconButton(
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    tooltip: 'Stop',
-                                    icon: Icon(PhosphorIcons.x, size: 20, color: fgVariant),
-                                    onPressed: widget.onStop,
-                                  )
-                                : IconButton(
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(),
-                                    tooltip: 'Reload',
-                                    icon: Icon(PhosphorIcons.arrowClockwise, size: 20, color: fgVariant),
-                                    onPressed: widget.onReload,
-                                  ),
-                      ),
+                      if (showClear || showStop) ...[
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: BouncyTap(
+                            pressedScale: 0.94,
+                            overGeckoView: true,
+                            child: AnimatedSwitcher(
+                              duration: AppMotion.iconSwap,
+                              switchInCurve: AppMotion.iconSwapCurve,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, animation) => FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: 0.80, end: 1.0).animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                              child: showClear
+                                  ? IconButton(
+                                      key: const ValueKey('addr_clear'),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      tooltip: 'Clear',
+                                      icon: Icon(PhosphorIcons.xCircle, size: 20, color: fgVariant),
+                                      onPressed: () {
+                                        widget.controller.clear();
+                                        _suggestions = [];
+                                        _removeOverlay();
+                                      },
+                                    )
+                                  : IconButton(
+                                      key: const ValueKey('addr_stop'),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(),
+                                      tooltip: 'Stop',
+                                      icon: Icon(PhosphorIcons.x, size: 20, color: fgVariant),
+                                      onPressed: widget.onStop,
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ] else
+                        const SizedBox(width: 10),
                     ],
                   ),
                 ),

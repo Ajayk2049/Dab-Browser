@@ -77,7 +77,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Tabs'), findsOneWidget);
+    expect(find.byTooltip('Tabs'), findsOneWidget);
+    expect(find.byTooltip('Private'), findsOneWidget);
+    expect(find.byTooltip('Tab options'), findsOneWidget);
     expect(find.text('DuckDuckGo'), findsOneWidget);
 
     // An untitled tab falls back to its host instead of rendering blank.
@@ -98,8 +100,37 @@ void main() {
     await tester.tap(find.descendant(of: duckTile, matching: find.byIcon(PhosphorIcons.xBold)));
     expect(closed, 'tab-0');
 
-    await tester.tap(find.text('New Tab'));
+    await tester.tap(find.byTooltip('New Tab'));
     expect(created, 1);
+  });
+
+  testWidgets('tabs sheet 3-dots menu confirms and closes all tabs', (tester) async {
+    bool? closedAllPrivate;
+    await tester.pumpWidget(_host(
+      BrowserTabsSheet(
+        normalTabs: const [
+          BrowserTabInfo(id: 'tab-0', title: 'One', url: 'https://one.com', isActive: false),
+          BrowserTabInfo(id: 'tab-1', title: 'Two', url: 'https://two.com', isActive: true),
+        ],
+        privateTabs: const [],
+        onSelect: _noopSelect,
+        onClose: _noopClose,
+        onNewTab: _noopNew,
+        onCloseAll: (isPriv) => closedAllPrivate = isPriv,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Tab options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close all tabs'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Close all tabs?'), findsOneWidget);
+    await tester.tap(find.text('Close all'));
+    await tester.pumpAndSettle();
+
+    expect(closedAllPrivate, isFalse);
   });
 
   testWidgets('tabs sheet keeps the same height for tabs and empty private state',
@@ -124,7 +155,7 @@ void main() {
 
     final normalHeight = tester.getSize(find.byType(BrowserTabsSheet)).height;
 
-    await tester.tap(find.text('Private'));
+    await tester.tap(find.byTooltip('Private'));
     await tester.pumpAndSettle();
 
     expect(find.text('Private Browsing'), findsOneWidget);

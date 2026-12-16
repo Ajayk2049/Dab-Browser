@@ -36,7 +36,7 @@ class SettingsGroupCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final cardBg = isDark ? const Color(0xFF131722) : const Color(0xFFFFFFFF);
-    final cardBorder = isDark ? const Color(0xFF272E3F) : const Color(0xFFE2E8F0);
+    final cardBorder = isDark ? const Color(0xFF1F2636) : const Color(0xFFE8EEF5);
     final dividerColor = isDark ? const Color(0xFF1A202E) : const Color(0xFFF1F5F9);
 
     return Container(

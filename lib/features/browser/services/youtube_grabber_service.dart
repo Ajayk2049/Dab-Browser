@@ -71,12 +71,22 @@ class YoutubeGrabberService {
     required String videoId,
     required String targetVideoItag,
     String? targetAudioItag,
+    bool forceRefreshTokens = false,
+    int clientOffset = 0,
   }) async {
     try {
+      if (forceRefreshTokens) {
+        YoutubeDownloader.invalidateSessionTokens();
+      }
       final tokens = await YoutubeDownloader.fetchSessionTokens(videoId);
       final picked = await Isolate.run(
         () => YoutubeDownloader.resolveWithTokens(
-          videoId, targetVideoItag, targetAudioItag, tokens.visitorData, tokens.poToken,
+          videoId,
+          targetVideoItag,
+          targetAudioItag,
+          tokens.visitorData,
+          tokens.poToken,
+          startClientIndex: clientOffset,
         ),
       );
       var fixed = picked;

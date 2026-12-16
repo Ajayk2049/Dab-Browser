@@ -79,19 +79,29 @@ class DownloadService {
       final attempts = _refreshCounts[task.id] ?? 0;
       if (attempts >= 24) { await failDownload(task.id, 'Link expired — max refreshes exceeded'); return; }
       _refreshCounts[task.id] = attempts + 1;
+      if (attempts >= 2) {
+        await Future<void>.delayed(Duration(milliseconds: 500 * attempts.clamp(1, 4)));
+      }
       final videoId = YoutubeGrabberService.extractVideoId(task.url, referer: task.referer, finalUrl: task.finalUrl);
       if (videoId == null) { await failDownload(task.id, 'Link expired — video ID unresolvable'); return; }
       final itags = _parseItagFragment(task.referer);
       final videoItag = itags?.$1 ?? '18';
       final audioItag = task.audioUrl != null ? (itags?.$2 ?? '140') : null;
       final refreshed = await YoutubeGrabberService.instance.refreshStreams(
-        videoId: videoId, targetVideoItag: videoItag, targetAudioItag: audioItag,
+        videoId: videoId,
+        targetVideoItag: videoItag,
+        targetAudioItag: audioItag,
+        forceRefreshTokens: attempts > 0,
+        clientOffset: attempts + 1,
       );
       if (refreshed == null) { await failDownload(task.id, 'Failed to fetch fresh stream'); return; }
-      await updateTaskUrls(
+      final updated = await updateTaskUrls(
         taskId: task.id, newUrl: refreshed.videoUrl,
         newAudioUrl: task.audioUrl != null ? refreshed.audioUrl : null,
       );
+      if (!updated) {
+        await failDownload(task.id, 'Failed to update refreshed stream URL');
+      }
     } catch (e) { await failDownload(task.id, 'Refresh error: $e'); }
     finally { _refreshingTasks.remove(task.id); }
   }
@@ -399,6 +409,16 @@ class DownloadService {
       return (await _methodChannel.invokeMethod<bool>('shareFiles', {'paths': paths, 'title': title})) ?? false;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<String> openDownloadedFile(String path) async {
+    final clean = path.trim();
+    if (clean.isEmpty) return 'FILE_NOT_FOUND';
+    try {
+      return await _methodChannel.invokeMethod<String>('openDownloadedFile', {'path': clean}) ?? 'ERROR';
+    } catch (_) {
+      return 'ERROR';
     }
   }
 

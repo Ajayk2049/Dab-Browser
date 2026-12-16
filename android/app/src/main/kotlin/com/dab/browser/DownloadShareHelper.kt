@@ -1,9 +1,12 @@
 package com.dab.browser
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
@@ -72,6 +75,41 @@ object DownloadShareHelper {
                 )
             }
             .toList()
+    }
+
+    fun openFile(context: Context, path: String): String {
+        val clean = path.trim()
+        if (clean.isEmpty()) return "FILE_NOT_FOUND"
+        val rawFile = File(clean)
+        val file = runCatching { rawFile.canonicalFile }.getOrElse { rawFile }
+        if (!file.exists() || !file.isFile || file.length() <= 0L || isTempPartFile(file.name)) {
+            Log.w("DownloadOpen", "File unavailable: exists=${file.exists()} isFile=${file.isFile} len=${file.length()} path=${file.path}")
+            return "FILE_NOT_FOUND"
+        }
+        val authority = "${context.packageName}.fileprovider"
+        val uri = try {
+            FileProvider.getUriForFile(context, authority, file)
+        } catch (e: Exception) {
+            Log.w("DownloadOpen", "FileProvider failed for ${file.path}", e)
+            return "ERROR"
+        }
+        val mime = resolveMimeType(file.name)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            "LAUNCHED"
+        } catch (_: ActivityNotFoundException) {
+            Log.w("DownloadOpen", "No app for mime=$mime path=${file.path}")
+            "NO_APP"
+        } catch (e: Exception) {
+            Log.w("DownloadOpen", "Failed to open mime=$mime path=${file.path}", e)
+            "ERROR"
+        }
     }
 
     fun shareFiles(context: Context, paths: List<String>, title: String?): Boolean {

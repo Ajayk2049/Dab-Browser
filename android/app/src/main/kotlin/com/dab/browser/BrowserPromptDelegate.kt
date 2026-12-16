@@ -35,12 +35,16 @@ class BrowserPromptDelegate(
     ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
         if (!isActivityUsable()) return completeDismiss(prompt)
         val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-        AlertDialog.Builder(activity)
-            .setTitle(prompt.title?.ifBlank { null } ?: "Alert")
-            .setMessage(prompt.message ?: "")
-            .setPositiveButton("OK") { _, _ -> result.complete(prompt.dismiss()) }
-            .setOnCancelListener { result.complete(prompt.dismiss()) }
-            .show()
+        ExtensionPromptDialog.show(
+            context = activity,
+            title = prompt.title?.ifBlank { null } ?: "Alert",
+            subtitle = prompt.message ?: "",
+            permissions = emptyList(),
+            positiveLabel = "OK",
+            negativeLabel = null,
+            onPositive = { result.complete(prompt.dismiss()) },
+            onNegative = { result.complete(prompt.dismiss()) },
+        )
         return result
     }
 
@@ -50,17 +54,16 @@ class BrowserPromptDelegate(
     ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
         if (!isActivityUsable()) return completeDismiss(prompt)
         val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-        AlertDialog.Builder(activity)
-            .setTitle(prompt.title?.ifBlank { null } ?: "Confirm")
-            .setMessage(prompt.message ?: "")
-            .setPositiveButton("OK") { _, _ ->
-                result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.POSITIVE))
-            }
-            .setNegativeButton("Cancel") { _, _ ->
-                result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.NEGATIVE))
-            }
-            .setOnCancelListener { result.complete(prompt.dismiss()) }
-            .show()
+        ExtensionPromptDialog.show(
+            context = activity,
+            title = prompt.title?.ifBlank { null } ?: "Confirm",
+            subtitle = prompt.message ?: "",
+            permissions = emptyList(),
+            positiveLabel = "OK",
+            negativeLabel = "Cancel",
+            onPositive = { result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.POSITIVE)) },
+            onNegative = { result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.NEGATIVE)) },
+        )
         return result
     }
 
@@ -70,13 +73,16 @@ class BrowserPromptDelegate(
     ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
         if (!isActivityUsable()) return completeDismiss(prompt)
         val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-        AlertDialog.Builder(activity)
-            .setTitle("Leave site?")
-            .setMessage("Changes you made may not be saved.")
-            .setPositiveButton("Leave") { _, _ -> result.complete(prompt.confirm(AllowOrDeny.ALLOW)) }
-            .setNegativeButton("Stay") { _, _ -> result.complete(prompt.confirm(AllowOrDeny.DENY)) }
-            .setOnCancelListener { result.complete(prompt.confirm(AllowOrDeny.DENY)) }
-            .show()
+        ExtensionPromptDialog.show(
+            context = activity,
+            title = "Leave site?",
+            subtitle = "Changes you made may not be saved.",
+            permissions = emptyList(),
+            positiveLabel = "Leave",
+            negativeLabel = "Stay",
+            onPositive = { result.complete(prompt.confirm(AllowOrDeny.ALLOW)) },
+            onNegative = { result.complete(prompt.confirm(AllowOrDeny.DENY)) },
+        )
         return result
     }
 
@@ -86,13 +92,16 @@ class BrowserPromptDelegate(
     ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
         if (!isActivityUsable()) return completeDismiss(prompt)
         val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
-        AlertDialog.Builder(activity)
-            .setTitle("Confirm form resubmission")
-            .setMessage("The page needs to resend information you submitted earlier.")
-            .setPositiveButton("Resend") { _, _ -> result.complete(prompt.confirm(AllowOrDeny.ALLOW)) }
-            .setNegativeButton("Cancel") { _, _ -> result.complete(prompt.confirm(AllowOrDeny.DENY)) }
-            .setOnCancelListener { result.complete(prompt.confirm(AllowOrDeny.DENY)) }
-            .show()
+        ExtensionPromptDialog.show(
+            context = activity,
+            title = "Confirm form resubmission",
+            subtitle = "The page needs to resend information you submitted earlier.",
+            permissions = emptyList(),
+            positiveLabel = "Resend",
+            negativeLabel = "Cancel",
+            onPositive = { result.complete(prompt.confirm(AllowOrDeny.ALLOW)) },
+            onNegative = { result.complete(prompt.confirm(AllowOrDeny.DENY)) },
+        )
         return result
     }
 

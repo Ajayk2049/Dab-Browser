@@ -143,9 +143,11 @@ class GeckoPlatformView(
     private var lastChromeToggleAtMs: Long = 0L
     private var scrollHideThresholdPx: Float = 48f * context.resources.displayMetrics.density
     private var scrollShowThresholdPx: Float = 32f * context.resources.displayMetrics.density
-    private var topBarOffsetPx: Float = 60f * context.resources.displayMetrics.density
-    /** Height of the app's bottom browser bar in px (matches Flutter's 65dp). */
-    private var bottomBarHeightPx: Int = (65f * context.resources.displayMetrics.density + 0.5f).toInt()
+    private var toolbarPosition: String = creationParams?.get("toolbarPosition") as? String ?: "bottom"
+    private var surfaceColorInt: Int = (creationParams?.get("surfaceColor") as? Number)?.toInt() ?: android.graphics.Color.TRANSPARENT
+    private var topBarOffsetPx: Float = 0f
+    /** Height of the app's unified bottom browser bar in px (matches Flutter's 64dp). */
+    private var bottomBarHeightPx: Int = (64f * context.resources.displayMetrics.density + 0.5f).toInt()
     private var bottomInsetDp: Float = 0f
     /** Current system navigation-bar inset reported by Flutter. */
     private var bottomInsetPx: Int = 0
@@ -191,9 +193,9 @@ class GeckoPlatformView(
     init {
         if (isPrivateMode) privateViews.add(this)
         channel.setMethodCallHandler(this)
-        setupPullToRefresh(creationParams)
         bottomInsetDp = (creationParams?.get("bottomInset") as? Number)?.toFloat() ?: 0f
         refreshDensityMetrics()
+        setupPullToRefresh(creationParams)
         keyboardOpen = creationParams?.get("keyboardOpen") as? Boolean ?: false
         applyDynamicToolbarMetrics()
         geckoView.autofillEnabled = true
@@ -371,9 +373,9 @@ class GeckoPlatformView(
     }
 
     private fun setupPullToRefresh(params: Map<String?, Any?>?) {
-        (params?.get("surfaceColor") as? Number)?.let {
-            rootContainer.setBackgroundColor(it.toInt())
-        }
+        rootContainer.setBackgroundColor(surfaceColorInt)
+        pullToRefresh.setBackgroundColor(surfaceColorInt)
+        geckoView.coverUntilFirstPaint(surfaceColorInt)
         (params?.get("refreshColor") as? Number)?.let {
             pullToRefresh.setColorSchemeColors(it.toInt())
         }
@@ -462,8 +464,20 @@ class GeckoPlatformView(
         val density = geckoContext.applicationContext.resources.displayMetrics.density
         scrollHideThresholdPx = 48f * density
         scrollShowThresholdPx = 32f * density
-        topBarOffsetPx = 60f * density
-        bottomBarHeightPx = (65f * density + 0.5f).toInt()
+        when (toolbarPosition) {
+            "top" -> {
+                topBarOffsetPx = 64f * density
+                bottomBarHeightPx = 0
+            }
+            "tablet" -> {
+                topBarOffsetPx = 60f * density
+                bottomBarHeightPx = 0
+            }
+            else -> {
+                topBarOffsetPx = 0f
+                bottomBarHeightPx = (64f * density + 0.5f).toInt()
+            }
+        }
         bottomInsetPx = (bottomInsetDp * density + 0.5f).toInt()
     }
 
@@ -478,7 +492,7 @@ class GeckoPlatformView(
     }
 
     private fun bottomChromeHeightPx(): Int =
-        if (keyboardOpen) 0 else bottomBarHeightPx + bottomInsetPx
+        if (keyboardOpen) 0 else bottomInsetPx
 
     /**
      * Tell Gecko how much of the surface the app chrome occupies so the page's
@@ -505,15 +519,10 @@ class GeckoPlatformView(
             geckoView.setVerticalClipping(0)
             return
         }
-        val progress = if (topBarOffsetPx <= 0f) {
-            1f
-        } else {
-            (pullToRefresh.translationY / topBarOffsetPx).coerceIn(0f, 1f)
-        }
-        // While hidden, let fixed content descend by the height of the chrome
-        // that slid away, but keep the system navigation inset reserved.
-        val hideable = topBarOffsetPx.toInt() + (if (keyboardOpen) 0 else bottomBarHeightPx)
-        geckoView.setVerticalClipping(-((hideable * (1f - progress)).toInt()))
+        // Only reserve the permanent system navigation inset so 100vh/100svh
+        // drawers (like YouTube's Mix playlist) and fixed bottom nav bars
+        // never shrink or float 64 dp above the bottom edge.
+        geckoView.setVerticalClipping(if (keyboardOpen) 0 else -bottomInsetPx)
     }
 
     private fun updateChromeTranslation(visible: Boolean, animate: Boolean = true) {
@@ -528,10 +537,12 @@ class GeckoPlatformView(
         lastChromeTranslationY = targetY
         pullToRefresh.animate().cancel()
         if (animate) {
+            // Keep duration and curve in sync with browser_screen.dart:
+            // 200 ms + Curves.easeOutCubic (0.215, 0.61, 0.355, 1.0).
             pullToRefresh.animate()
                 .translationY(targetY)
                 .setDuration(200L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .setInterpolator(android.view.animation.PathInterpolator(0.215f, 0.61f, 0.355f, 1.0f))
                 .setUpdateListener { applyVerticalClipping() }
                 .withEndAction {
                     applyVerticalClipping()
@@ -968,7 +979,7 @@ class GeckoPlatformView(
                         "srcUri" to (element.srcUri ?: ""),
                         "title" to (element.title ?: ""),
                         "altText" to (element.altText ?: ""),
-                        "textContent" to (element.textContent ?: ""),
+                        "textContent" to (element.linkText ?: ""),
                         "type" to mediaType
                     )
                 )
@@ -1258,9 +1269,17 @@ class GeckoPlatformView(
             }
             "setChromeMetrics" -> {
                 bottomInsetDp = (call.argument<Number>("bottomInset")?.toFloat() ?: 0f)
+                call.argument<String>("toolbarPosition")?.let { toolbarPosition = it }
+                (call.argument<Number>("surfaceColor") as? Number)?.let { color ->
+                    surfaceColorInt = color.toInt()
+                    rootContainer.setBackgroundColor(surfaceColorInt)
+                    pullToRefresh.setBackgroundColor(surfaceColorInt)
+                    geckoView.coverUntilFirstPaint(surfaceColorInt)
+                }
                 refreshDensityMetrics()
                 keyboardOpen = call.argument<Boolean>("keyboardOpen") ?: false
                 applyDynamicToolbarMetrics()
+                updateChromeTranslation(isChromeVisible, animate = false)
                 geckoView.requestLayout()
                 result.success(true)
             }

@@ -34,7 +34,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Step 1: Welcome
-      expect(find.text('Dab Browser'), findsOneWidget);
+      expect(find.bySemanticsLabel('Dab Browser'), findsOneWidget);
       expect(find.text('uBlock Origin built-in'), findsOneWidget);
       expect(find.text('Direct torrent downloads'), findsOneWidget);
       expect(find.text('YouTube downloader built-in'), findsOneWidget);
@@ -44,7 +44,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Step 2: Ad blocking
-      expect(find.text('STEP 2 OF 4'), findsOneWidget);
+      expect(find.text('STEP 2 OF 5'), findsOneWidget);
       expect(find.text('Skip'), findsNothing);
       expect(find.text('Block ads & trackers'), findsOneWidget);
       await tester.ensureVisible(find.text('Not now'));
@@ -52,7 +52,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Step 3: Search engine (Google is first & default)
-      expect(find.text('STEP 3 OF 4'), findsOneWidget);
+      expect(find.text('STEP 3 OF 5'), findsOneWidget);
       expect(find.text('Choose your default search'), findsOneWidget);
       expect(find.text('Google'), findsOneWidget);
       expect(find.text('DuckDuckGo'), findsOneWidget);
@@ -73,10 +73,22 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      // Step 4: Finish setup summary
+      // Step 4: Toolbar position
+      expect(find.text('STEP 4 OF 5'), findsOneWidget);
+      expect(find.text('Where should your bar live?'), findsOneWidget);
+      expect(find.text('Bottom (Recommended)'), findsOneWidget);
+      await tester.ensureVisible(find.text('Top'));
+      await tester.tap(find.text('Top'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Continue'));
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      // Step 5: Finish setup summary
       expect(find.text("You're all set"), findsOneWidget);
       expect(find.text('Not enabled'), findsOneWidget);
       expect(find.text('DuckDuckGo'), findsOneWidget);
+      expect(find.text('Top'), findsOneWidget);
       expect(find.text('Start browsing'), findsOneWidget);
     });
   });

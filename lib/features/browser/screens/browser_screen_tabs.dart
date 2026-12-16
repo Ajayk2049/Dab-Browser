@@ -122,6 +122,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       _detectedMedia..clear()..addAll(_activeTab.isHome ? const [] : MediaSnifferService.instance.buildGenericItemsForPage(_activeTab.url, pageTitle: _activeTab.title));
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     if (oldTab.id != _activeTab.id) {
       if (!oldTab.isHome) oldTab.controller.setActive(false);
       if (!_activeTab.isHome) _activeTab.controller.setActive(true);
@@ -147,6 +148,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       _detectedMedia.clear();
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     if (oldTab.id != _activeTab.id && !oldTab.isHome) oldTab.controller.setActive(false);
     _setChromeVisible(true);
     if (focusAddressBar) {
@@ -173,6 +175,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       _detectedMedia.clear();
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     if (oldTab.id != _activeTab.id && !oldTab.isHome) oldTab.controller.setActive(false);
     _setChromeVisible(true);
     if (!priv) _persistTabs();
@@ -216,6 +219,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       if (!priv) _persistTabs();
     });
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     _pruneTabViewCache();
     if (!_activeTab.isHome) _activeTab.controller.setActive(true);
     _setChromeVisible(true);
@@ -242,6 +246,24 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     _openInNewTab(rec.url, isPrivate: false, isDesktopMode: rec.isDesktopMode);
   }
 
+  void _closeAllNormalTabs() {
+    _lastCheckedVideoId = null;
+    setState(() {
+      _normalTabs.clear();
+      if (!_isPrivateMode) {
+        _activeTabId = _createTab().id;
+        _activeTab.isLoaded = true;
+        _urlController.text = '';
+      }
+      _detectedMedia.clear();
+      _persistTabs();
+    });
+    _syncLoadProgress();
+    _syncChromeMetrics(force: true);
+    _pruneTabViewCache();
+    _setChromeVisible(true);
+  }
+
   void _closeAllPrivateTabs() {
     _lastCheckedVideoId = null;
     setState(() {
@@ -259,6 +281,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     // The removed private tab may have been mid-load; do not let its last
     // progress value keep the loading bar visible over the normal tab.
     _syncLoadProgress();
+    _syncChromeMetrics(force: true);
     _pruneTabViewCache();
     _setChromeVisible(true);
     // Only dismiss the native privacy mask immediately if the activity is
@@ -290,6 +313,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         onSelect: (id, priv) => _selectTab(id, priv),
         onClose: (id, priv) => _closeTab(id, priv),
         onNewTab: (priv) => _newTab(priv),
+        onCloseAll: (priv) => priv ? _closeAllPrivateTabs() : _closeAllNormalTabs(),
       );
     } finally {
       _isTabsSheetOpen = false;

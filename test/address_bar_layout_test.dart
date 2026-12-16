@@ -132,7 +132,8 @@ void main() {
     await tester.tap(find.byTooltip('Clear'));
     await tester.pumpAndSettle();
     expect(pageCtrl.text, '');
-    expect(find.byTooltip('Reload'), findsOneWidget);
+    expect(find.byTooltip('Reload'), findsNothing);
+    expect(find.byTooltip('Clear'), findsNothing);
 
     // Tapping outside unfocuses and restores original URL when not submitted
     await tester.tapAt(const Offset(10, 300));
