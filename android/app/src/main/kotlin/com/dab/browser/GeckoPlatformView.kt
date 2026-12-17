@@ -108,6 +108,7 @@ class GeckoPlatformView(
 
     var attachedTabId: String? = null
         private set
+    private var lastRequestedTabId: String? = null
     private var attachedSession: GeckoTabSession? = null
 
     private var isContentFullScreen: Boolean = false
@@ -194,6 +195,7 @@ class GeckoPlatformView(
     }
 
     fun attachTab(tabId: String) {
+        lastRequestedTabId = tabId
         val next = GeckoSessionManager.getSession(tabId)
         if (next == null) {
             detachCurrentSession()
@@ -247,6 +249,16 @@ class GeckoPlatformView(
     }
 
     fun detachCurrentSession() {
+        lastRequestedTabId = null
+        detachInternal()
+    }
+
+    /** Detaches the active session for deep-background hibernation while keeping [lastRequestedTabId] for resume. */
+    fun detachForHibernation() {
+        detachInternal()
+    }
+
+    private fun detachInternal() {
         val prev = attachedSession
         attachedTabId = null
         attachedSession = null
@@ -619,7 +631,17 @@ class GeckoPlatformView(
             BrowserMediaCoordinator.setAppForeground(geckoContext, true)
         }
         handleDensityChangeIfNeeded()
-        if (attachedSession == null) return
+        if (attachedSession == null) {
+            val resumeTabId = lastRequestedTabId
+            if (resumeTabId != null && GeckoSessionManager.getSession(resumeTabId) != null) {
+                geckoView.postOnAnimation {
+                    if (isAppForeground && attachedSession == null) {
+                        attachTab(resumeTabId)
+                    }
+                }
+            }
+            return
+        }
         applyMediaPreferences()
         pullToRefresh.isEnabled = !BrowserMediaCoordinator.isInPipMode
         updateChromeTranslation(isChromeVisible, animate = false)

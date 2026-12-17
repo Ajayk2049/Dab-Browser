@@ -107,13 +107,39 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
         }
     }
 
+    private fun isLowRamOrUnder4Gb(): Boolean {
+        val ctx = appContext ?: return false
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        if (am.isLowRamDevice) return true
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return info.totalMem < 4L * 1024L * 1024L * 1024L
+    }
+
+    fun hibernateActiveTabIfHidden() {
+        if (BrowserMediaCoordinator.isActivityResumed || BrowserMediaCoordinator.isInPipMode) return
+        val host = hostViewRef?.get() ?: return
+        val activeId = host.attachedTabId ?: return
+        val tab = sessions[activeId] ?: return
+        if (!tab.session.isOpen || BrowserMediaCoordinator.shouldKeepSessionAliveOnPause(tab.session)) return
+        host.detachForHibernation()
+        tab.hibernate()
+    }
+
     fun onTrimMemory(level: Int) {
         when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> trimBackgroundTabs(maxKeep = 0)
-            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> trimBackgroundTabs(maxKeep = 1)
+            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
+                trimBackgroundTabs(maxKeep = 0)
+                hibernateActiveTabIfHidden()
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> {
+                trimBackgroundTabs(maxKeep = 1)
+                if (isLowRamOrUnder4Gb()) hibernateActiveTabIfHidden()
+            }
             level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> trimBackgroundTabs(maxKeep = 1)
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> trimBackgroundTabs(maxKeep = 1)
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> trimBackgroundTabs()
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> trimBackgroundTabs()
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> trimBackgroundTabs(maxKeep = 1)
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> trimBackgroundTabs()
         }
     }
 

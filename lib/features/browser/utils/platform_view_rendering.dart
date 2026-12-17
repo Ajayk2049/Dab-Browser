@@ -36,7 +36,7 @@ class PlatformViewRendering {
     }
     try {
       _hcppSupported = await HybridAndroidViewController.checkIfSupported()
-          .timeout(const Duration(milliseconds: 750), onTimeout: () => false);
+          .timeout(const Duration(milliseconds: 150), onTimeout: () => false);
     } catch (_) {
       _hcppSupported = false;
     }
