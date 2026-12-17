@@ -64,7 +64,9 @@ class _MediaGrabberSheetState extends State<MediaGrabberSheet> {
   }
 
   Future<void> _startDownload(BuildContext context, DetectedMedia media) async {
-    Navigator.of(context).pop();
+    final navigator = Navigator.of(context);
+    final hostContext = navigator.context;
+    navigator.pop();
     final rawFmt = media.format?.toLowerCase();
     final mappedFmt = switch (rawFmt) { 'hls' => 'm3u8', 'dash' => 'mpd', _ => rawFmt };
     final seg = Uri.tryParse(media.url)?.pathSegments.lastOrNull ?? '';
@@ -76,7 +78,7 @@ class _MediaGrabberSheetState extends State<MediaGrabberSheet> {
     final qTag = media.quality?.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
     final withQ = (qTag != null && qTag.isNotEmpty) ? '$baseTitle ($qTag)' : baseTitle;
     final suggested = withQ.isNotEmpty ? '$withQ.$ext' : null;
-    await AddDownloadDialog.show(context, initialUrl: media.url, audioUrl: media.audioUrl, audioBytes: media.audioBytes, referer: media.referer, suggestedFileName: suggested, totalBytes: media.totalBytes, videoId: media.videoId, videoItag: media.videoItag, audioItag: media.audioItag, mediaType: media.type, headers: media.headers);
+    await AddDownloadDialog.show(hostContext, initialUrl: media.url, audioUrl: media.audioUrl, audioBytes: media.audioBytes, referer: media.referer, suggestedFileName: suggested, totalBytes: media.totalBytes, videoId: media.videoId, videoItag: media.videoItag, audioItag: media.audioItag, mediaType: media.type, headers: media.headers);
   }
 
   IconData _iconForType(DetectedMedia item) {

@@ -62,7 +62,7 @@ class MainActivity : FlutterActivity() {
                 // last frame (and any live GeckoView surface) must be hidden
                 // immediately. Otherwise the private page is briefly visible
                 // again while the app resumes and rebuilds its tabs.
-                GeckoPlatformView.hideAllPrivateViews()
+                GeckoSessionManager.hideAllPrivateSessions()
                 val activity = activeActivity
                 if (activity != null && !activity.isActivityResumed &&
                     !activity.isFinishing && !activity.isDestroyed
@@ -197,6 +197,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activeActivity = this
+        GeckoSessionManager.setActivity(this)
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             shortcutActionForIntent(intent)?.let { action ->
                 pendingShortcutAction = action
@@ -208,6 +209,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        GeckoSessionManager.init(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        GeckoSessionManager.setActivity(this)
         flutterEngine.platformViewsController.registry.registerViewFactory("com.dab/geckoview", GeckoViewFactory(flutterEngine.dartExecutor.binaryMessenger))
         extensionManager = ExtensionManager(this, flutterEngine.dartExecutor.binaryMessenger)
 
@@ -710,7 +713,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         if (isBound) { unbindService(connection); isBound = false }
-        if (activeActivity === this) activeActivity = null
+        if (activeActivity === this) {
+            activeActivity = null
+            GeckoSessionManager.setActivity(null)
+        }
         maskHandler.removeCallbacks(maskSafetyDismissRunnable)
         cancelPendingMaskDismiss()
         dismissPrivateCloseMask()
@@ -726,6 +732,11 @@ class MainActivity : FlutterActivity() {
         Log.d("NavPerf", "MainActivity.onConfigurationChanged dpi=${newConfig.densityDpi} sw=${newConfig.smallestScreenWidthDp}")
         runCatching { GeckoRuntimeProvider.get(this).configurationChanged(newConfig) }
         BrowserMediaCoordinator.onActivityResumed()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        GeckoSessionManager.onTrimMemory(level)
     }
 
     private fun hasNotificationPermission(): Boolean =

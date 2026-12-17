@@ -40,6 +40,7 @@ object BrowserMediaCoordinator {
     @Volatile private var isPlaying: Boolean = false
     @Volatile private var isPrivate: Boolean = false
     @Volatile private var title: String = ""
+    @Volatile private var hasExplicitMetadataTitle: Boolean = false
     @Volatile private var artist: String = ""
     @Volatile private var artwork: Bitmap? = null
     @Volatile private var durationMs: Long = -1L
@@ -65,8 +66,11 @@ object BrowserMediaCoordinator {
         view.applyMediaPreferences()
     }
 
-    fun unregister(view: GeckoPlatformView, session: GeckoSession) {
+    fun unregister(view: GeckoPlatformView) {
         registeredViews.remove(view)
+    }
+
+    fun onSessionDisposed(session: GeckoSession) {
         if (activeGeckoSession === session) {
             clearActiveMedia()
         }
@@ -144,6 +148,7 @@ object BrowserMediaCoordinator {
     fun onBehaviorSettingsChanged() {
         runOnMain {
             registeredViews.forEach { it.applyMediaPreferences() }
+            GeckoSessionManager.allSessions().forEach { it.applyMediaPreferences() }
             ExtensionManager.notifyBackgroundPlayChanged(shouldKeepPageVisible(), false)
             syncServiceState(force = true)
             refreshPipStateIfChanged()
@@ -164,6 +169,7 @@ object BrowserMediaCoordinator {
         lastPipKey = key
         runOnMain {
             registeredViews.forEach { it.applyMediaPreferences() }
+            GeckoSessionManager.allSessions().forEach { it.applyMediaPreferences() }
         }
         onPipStateRefreshNeeded?.invoke()
     }
@@ -209,6 +215,24 @@ object BrowserMediaCoordinator {
     }
     fun dispatchSeekTo(posMs: Long) { mainHandler.post { activeMediaSession?.seekTo(posMs / 1000.0, true) } }
 
+    private fun fallbackTabTitle(session: GeckoSession): String {
+        val raw = GeckoSessionManager.allSessions()
+            .firstOrNull { it.session === session }
+            ?.currentTitle
+            ?.trim()
+            ?: ""
+        return if (raw.endsWith(" - YouTube")) raw.removeSuffix(" - YouTube").trim() else raw
+    }
+
+    fun onTabTitleChanged(session: GeckoSession, newTitle: String) {
+        if (activeGeckoSession !== session || hasExplicitMetadataTitle) return
+        val clean = if (newTitle.endsWith(" - YouTube")) newTitle.removeSuffix(" - YouTube").trim() else newTitle.trim()
+        if (clean.isNotBlank() && clean != title) {
+            title = clean
+            syncServiceState(force = true)
+        }
+    }
+
     fun createDelegate(
         context: Context,
         geckoSession: GeckoSession,
@@ -221,6 +245,10 @@ object BrowserMediaCoordinator {
                 activeMediaSession = mediaSession
                 hasActiveMedia = true
                 isPrivate = privateMode
+                if (title.isBlank()) {
+                    hasExplicitMetadataTitle = false
+                    title = fallbackTabTitle(session)
+                }
                 syncServiceState(force = true)
             }
 
@@ -239,7 +267,14 @@ object BrowserMediaCoordinator {
                 if (activeGeckoSession !== session) activeGeckoSession = session
                 activeMediaSession = mediaSession
                 isPrivate = privateMode
-                title = meta.title ?: ""
+                val metaTitle = meta.title?.trim()
+                if (!metaTitle.isNullOrEmpty()) {
+                    title = metaTitle
+                    hasExplicitMetadataTitle = true
+                } else if (title.isBlank()) {
+                    hasExplicitMetadataTitle = false
+                    title = fallbackTabTitle(session)
+                }
                 artist = meta.artist ?: meta.album ?: ""
                 artwork = null
                 meta.artwork?.getBitmap(256)?.accept { bmp ->
@@ -257,6 +292,10 @@ object BrowserMediaCoordinator {
                 hasActiveMedia = true
                 isPlaying = true
                 isPrivate = privateMode
+                if (title.isBlank()) {
+                    hasExplicitMetadataTitle = false
+                    title = fallbackTabTitle(session)
+                }
                 syncServiceState(force = true)
                 refreshPipStateIfChanged()
             }
@@ -322,6 +361,7 @@ object BrowserMediaCoordinator {
         activeGeckoSession = null
         activeMediaSession = null
         title = ""
+        hasExplicitMetadataTitle = false
         artist = ""
         artwork = null
         durationMs = -1L

@@ -142,7 +142,7 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
     if (!_activeTab.isHome && !_activeTab.isInternalPage) {
       unawaited(
         _activeTab.controller.setChromeMetrics(
-          inset,
+          0.0,
           keyboardOpen: keyboardOpen,
           toolbarPosition: pos,
           surfaceColor: surfaceColor,

@@ -1,5 +1,6 @@
 package com.dab.browser
 
+import android.app.ActivityManager
 import android.content.Context
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
@@ -43,7 +44,16 @@ object GeckoRuntimeProvider {
         }
     }
 
+    private fun isLowRamDeviceOrUnder4Gb(context: Context): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        if (am.isLowRamDevice) return true
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return info.totalMem < 4L * 1024L * 1024L * 1024L
+    }
+
     private fun createRuntime(context: Context): GeckoRuntime {
+        val lowRam = isLowRamDeviceOrUnder4Gb(context)
         // Fix 7 & What-Not-To-Do: Use DEFAULT anti-tracking to prevent duplicate rule evaluation with uBlock Origin
         val cbSettings = ContentBlocking.Settings.Builder()
             .antiTracking(ContentBlocking.AntiTracking.DEFAULT)
@@ -54,7 +64,8 @@ object GeckoRuntimeProvider {
 
         val settings = GeckoRuntimeSettings.Builder()
             .contentBlocking(cbSettings)
-            .extensionsProcessEnabled(true)
+            .fissionEnabled(!lowRam)
+            .extensionsProcessEnabled(!lowRam)
             .loginAutofillEnabled(true)
             .consoleOutput(false)
             // Match Firefox default scaling: respect system font scale when Dab's
@@ -63,7 +74,7 @@ object GeckoRuntimeProvider {
             .forceUserScalableEnabled(true)
             .build()
 
-        android.util.Log.i("GeckoPerf", "GeckoRuntime initialized at startup")
+        android.util.Log.i("GeckoPerf", "GeckoRuntime initialized at startup (lowRam=$lowRam)")
 
         val runtime = GeckoRuntime.create(context, settings)
         applyDnsToSettings(runtime.settings)

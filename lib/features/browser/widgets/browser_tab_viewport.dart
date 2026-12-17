@@ -55,10 +55,10 @@ class BrowserTabViewport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dprKey = MediaQuery.devicePixelRatioOf(context).toStringAsFixed(3);
     return KeyedSubtree(
-      key: ValueKey('${tab.id}_$dprKey'),
+      key: ValueKey(tab.id),
       child: GeckoBrowserView(
+        tabId: tab.id,
         initialUrl: tab.requestedUrl.isNotEmpty ? tab.requestedUrl : tab.url,
         controller: tab.controller,
         isPrivate: tab.isPrivate,

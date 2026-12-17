@@ -128,13 +128,11 @@ mixin _BrowserTabViewsMixin on
     }
     if (!tab.isLoaded) return SizedBox.shrink(key: ValueKey(tab.id));
     final isActive = tab.id == _activeTabId;
-    final dprKey = devicePixelRatio.toStringAsFixed(3);
     return Stack(
-      key: ValueKey('${tab.id}_$dprKey'),
+      key: ValueKey(tab.id),
       children: [
-        RepaintBoundary(
-          child: BrowserTabViewport(
-            key: ValueKey('${tab.id}_$dprKey'),
+        BrowserTabViewport(
+          key: ValueKey(tab.id),
             tab: tab,
             isActive: isActive,
             onUrlChanged: _onUrlUpdated,
@@ -163,7 +161,6 @@ mixin _BrowserTabViewsMixin on
               if (_activeTab.pageError != null) _setChromeVisible(true);
               setState(() {});
             },
-          ),
         ),
         if (tab.pageError != null)
           BrowserErrorView(

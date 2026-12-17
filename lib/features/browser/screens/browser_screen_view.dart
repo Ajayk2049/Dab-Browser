@@ -68,6 +68,11 @@ mixin _BrowserViewMixin on
     final barBgColor = _isPrivateMode ? AppColors.homeBackgroundDark : (usesCanvasBody ? homeCanvas : colorScheme.surface);
     final hideChrome = _isFullScreen;
 
+    final activeWebTabId = (_activeTab.isHome || _activeTab.isInternalPage || !_activeTab.isLoaded)
+        ? null
+        : _activeTab.id;
+    final hasAnyWebTab = allTabs.any((t) => !t.isHome && !t.isInternalPage && t.isLoaded);
+
     final scaffold = Scaffold(
         backgroundColor: hideChrome ? Colors.black : barBgColor,
         body: SafeArea(
@@ -80,6 +85,19 @@ mixin _BrowserViewMixin on
           right: !hideChrome,
           child: Stack(
             children: [
+              if (hasAnyWebTab)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: hideChrome ? 0.0 : bottomInset,
+                  child: RepaintBoundary(
+                    child: GeckoBrowserHostView(
+                      key: ValueKey('gecko_host_${devicePixelRatio.toStringAsFixed(3)}'),
+                      activeTabId: activeWebTabId,
+                    ),
+                  ),
+                ),
               Positioned.fill(
                 child: IndexedStack(
                   index: activeIndex,

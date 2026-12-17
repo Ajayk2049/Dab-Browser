@@ -1,125 +1,18 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../../settings/services/appearance_settings_service.dart';
 import '../models/app_link_prompt_request.dart';
 import '../models/browser_context_element.dart';
-import '../utils/platform_view_rendering.dart';
+import 'gecko_browser_controller.dart';
 
-/// Controller for interacting with native Mozilla GeckoView.
-class GeckoBrowserController {
-  MethodChannel? _channel;
-  int? _viewId;
+export 'gecko_browser_controller.dart';
+export 'gecko_browser_host.dart';
 
-  void _attach(int viewId) {
-    _viewId = viewId;
-    _channel = MethodChannel('com.dab/geckoview_$viewId');
-  }
-
-  void _detach([int? viewId]) {
-    if (viewId != null && _viewId != viewId) return;
-    _viewId = null;
-    _channel = null;
-  }
-
-  Future<void> setActive(bool active, {bool? priorityHigh}) async {
-    await _channel?.invokeMethod('setActive', {
-      'active': active,
-      'priorityHigh': ?priorityHigh,
-    });
-  }
-
-  Future<void> loadUrl(String url) async {
-    await _channel?.invokeMethod('loadUrl', {'url': url});
-  }
-
-  Future<void> proceedInsecure(String url) async {
-    await _channel?.invokeMethod('proceedInsecure', {'url': url});
-  }
-
-  Future<void> goBack() async {
-    await _channel?.invokeMethod('goBack');
-  }
-
-  Future<void> goForward() async {
-    await _channel?.invokeMethod('goForward');
-  }
-
-  Future<void> reload() async {
-    await _channel?.invokeMethod('reload');
-  }
-
-  /// Retries the last user-intended destination. Native decides between a
-  /// plain reload and re-navigating to the preserved requested URL.
-  Future<void> retry() async {
-    await _channel?.invokeMethod('retry');
-  }
-
-  Future<void> stop() async {
-    await _channel?.invokeMethod('stop');
-  }
-
-  Future<void> exitFullScreen() async {
-    await _channel?.invokeMethod('exitFullScreen');
-  }
-
-  Future<void> setFontSizeFactor(double factor) async {
-    await _channel?.invokeMethod('setFontSizeFactor', {'factor': factor});
-  }
-
-  Future<void> setDesktopMode(bool enabled) async {
-    await _channel?.invokeMethod('setDesktopMode', {'enabled': enabled});
-  }
-
-  Future<void> findInPage(String text, {bool forward = true}) async {
-    await _channel?.invokeMethod('findInPage', {'text': text, 'forward': forward});
-  }
-
-  Future<void> clearFindInPage() async {
-    await _channel?.invokeMethod('clearFindInPage');
-  }
-
-  Future<String?> saveAsPdf() async {
-    try {
-      return await _channel?.invokeMethod<String>('saveAsPdf');
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<bool> printPage() async {
-    try {
-      return await _channel?.invokeMethod<bool>('printPage') ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> setChromeVisible(bool visible) async {
-    await _channel?.invokeMethod('setChromeVisible', {'visible': visible});
-  }
-
-  /// Reports the system navigation-bar inset and keyboard state so Gecko can
-  /// size the page viewport between the app's top and bottom chrome.
-  Future<void> setChromeMetrics(
-    double bottomInset, {
-    required bool keyboardOpen,
-    String toolbarPosition = 'bottom',
-    int? surfaceColor,
-  }) async {
-    await _channel?.invokeMethod('setChromeMetrics', {
-      'bottomInset': bottomInset,
-      'keyboardOpen': keyboardOpen,
-      'toolbarPosition': toolbarPosition,
-      'surfaceColor': ?surfaceColor,
-    });
-  }
-}
-
-/// Native AndroidView embedding official Mozilla GeckoView with Hybrid Composition.
+/// Headless per-tab binder that keeps a tab's native [GeckoSession] and
+/// `com.dab/gecko_session_<tabId>` [MethodChannel] alive without allocating
+/// a separate [PlatformView] per tab.
 class GeckoBrowserView extends StatefulWidget {
+  final String tabId;
   final String initialUrl;
   final GeckoBrowserController controller;
   final bool isPrivate;
@@ -145,6 +38,7 @@ class GeckoBrowserView extends StatefulWidget {
 
   const GeckoBrowserView({
     super.key,
+    required this.tabId,
     required this.initialUrl,
     required this.controller,
     this.isPrivate = false,
@@ -175,11 +69,7 @@ class GeckoBrowserView extends StatefulWidget {
 
 class _GeckoBrowserViewState extends State<GeckoBrowserView> {
   MethodChannel? _channel;
-  int? _viewId;
 
-  /// Every mounted GeckoView applies runtime-wide font zoom changes, so keep
-  /// the registry instead of letting the last-mounted tab monopolise the
-  /// static callback. Closing a tab removes it from the registry.
   static final Set<_GeckoBrowserViewState> _liveStates = {};
 
   static void _applyFontSizeFactor(double factor) {
@@ -188,31 +78,33 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
     }
   }
 
-  static bool _readAppForeground() {
-    final state = WidgetsBinding.instance.lifecycleState;
-    return state == null || state == AppLifecycleState.resumed;
-  }
-
   @override
   void initState() {
     super.initState();
     _liveStates.add(this);
     AppearanceSettingsService.onFontSizeFactorChanged = _applyFontSizeFactor;
+    widget.controller.bindSession(widget.tabId);
+    _channel = MethodChannel('com.dab/gecko_session_${widget.tabId}')
+      ..setMethodCallHandler(_handleMethodCall);
+    GeckoBrowserHostBridge.ensureSession(
+      tabId: widget.tabId,
+      isPrivate: widget.isPrivate,
+      isDesktopMode: widget.isDesktopMode,
+      fontSizeFactor: AppearanceSettingsService.instance.fontSizeFactor,
+      initialUrl: widget.initialUrl,
+    ).then((_) {
+      if (mounted && widget.isActive) {
+        GeckoBrowserHostBridge.attachTab(widget.tabId);
+      }
+    });
   }
 
   @override
   void didUpdateWidget(covariant GeckoBrowserView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isActive != widget.isActive) {
-      widget.controller.setActive(widget.isActive);
+    if (oldWidget.isActive != widget.isActive && widget.isActive) {
+      GeckoBrowserHostBridge.attachTab(widget.tabId);
     }
-  }
-
-  void _onPlatformViewCreated(int id) {
-    _viewId = id;
-    widget.controller._attach(id);
-    _channel = MethodChannel('com.dab/geckoview_$id')
-      ..setMethodCallHandler(_handleMethodCall);
   }
 
   Future<dynamic> _handleMethodCall(MethodCall call) async {
@@ -295,82 +187,11 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
   void dispose() {
     _liveStates.remove(this);
     _channel?.setMethodCallHandler(null);
-    widget.controller._detach(_viewId);
+    widget.controller.unbindSession(widget.tabId);
+    GeckoBrowserHostBridge.closeSession(widget.tabId);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.android) {
-      return const Center(child: Text('GeckoView is supported on Android only'));
-    }
-
-    const viewType = 'com.dab/geckoview';
-    final colorScheme = Theme.of(context).colorScheme;
-    final mediaQuery = MediaQuery.of(context);
-    final creationParams = {
-      'initialUrl': widget.initialUrl,
-      'fontSizeFactor': AppearanceSettingsService.instance.fontSizeFactor,
-      'isPrivate': widget.isPrivate,
-      'isActive': widget.isActive,
-      'isAppForeground': _readAppForeground(),
-      'isDesktopMode': widget.isDesktopMode,
-      // Dynamic-toolbar metrics: the page viewport must exclude the system
-      // navigation bar and shrink to the area above the keyboard when open.
-      'bottomInset': mediaQuery.padding.bottom,
-      'keyboardOpen': mediaQuery.viewInsets.bottom > 0,
-      'toolbarPosition': mediaQuery.size.shortestSide >= 600
-          ? 'tablet'
-          : AppearanceSettingsService.instance.toolbarPosition.name,
-      // Native pull-to-refresh styling (the gesture is handled inside the
-      // Android view because it owns all touch events on the web page).
-      'surfaceColor': colorScheme.surface.toARGB32(),
-      'refreshColor': colorScheme.primary.toARGB32(),
-      'refreshBackgroundColor': colorScheme.surfaceContainerHighest.toARGB32(),
-    };
-
-    return PlatformViewLink(
-      viewType: viewType,
-      surfaceFactory: (context, controller) {
-        return AndroidViewSurface(
-          controller: controller as AndroidViewController,
-          gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
-            Factory<EagerGestureRecognizer>(EagerGestureRecognizer.new),
-          },
-          hitTestBehavior: PlatformViewHitTestBehavior.opaque,
-        );
-      },
-      onCreatePlatformView: (params) {
-        final controller = PlatformViewRendering.useHcpp
-            ? PlatformViewsService.initHybridAndroidView(
-                id: params.id,
-                viewType: viewType,
-                layoutDirection: TextDirection.ltr,
-                creationParams: creationParams,
-                creationParamsCodec: const StandardMessageCodec(),
-                onFocus: () {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  params.onFocusChanged(true);
-                },
-              )
-            : PlatformViewsService.initExpensiveAndroidView(
-                id: params.id,
-                viewType: viewType,
-                layoutDirection: TextDirection.ltr,
-                creationParams: creationParams,
-                creationParamsCodec: const StandardMessageCodec(),
-                onFocus: () {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  params.onFocusChanged(true);
-                },
-              );
-        return controller
-          ..addOnPlatformViewCreatedListener((id) {
-            params.onPlatformViewCreated(id);
-            _onPlatformViewCreated(id);
-          })
-          ..create();
-      },
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

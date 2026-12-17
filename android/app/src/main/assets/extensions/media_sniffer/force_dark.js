@@ -89,7 +89,8 @@
     style.textContent =
       "html { filter: invert(0.92) hue-rotate(180deg) !important; background-color: #ffffff !important; min-height: 100% !important; height: auto !important; }\n" +
       "body { min-height: 100% !important; }\n" +
-      "img, video, picture, canvas, iframe, embed, object, svg image, [style*='background-image'] { filter: invert(1) hue-rotate(180deg) !important; }\n";
+      "img, video, picture, canvas, iframe, embed, object, svg image, [style*='background-image'] { filter: invert(1) hue-rotate(180deg) !important; }\n" +
+      "picture img, picture video, [style*='background-image'] img, [style*='background-image'] video, [style*='background-image'] picture, [style*='background-image'] canvas, [style*='background-image'] [style*='background-image'], iframe img, iframe video { filter: none !important; }\n";
     (document.head || document.documentElement).appendChild(style);
   }
 
