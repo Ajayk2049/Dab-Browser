@@ -9,7 +9,7 @@ import '../models/search_engine.dart';
 import 'browser_address_bar.dart';
 
 /// Unified single-bar mobile browser chrome:
-/// `[ Home ] [ URL / Search pill (swipe horizontally to switch tabs) ] [ Tabs ] [ Menu ]`
+/// `[ URL / Search pill (swipe horizontally to switch tabs) ] [ New Tab (when !isHome) ] [ Tabs ] [ Menu ]`
 class BrowserUnifiedBar extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
@@ -25,7 +25,7 @@ class BrowserUnifiedBar extends StatefulWidget {
   final bool isHome;
   final bool isPrivate;
   final ValueChanged<bool>? onFocusChanged;
-  final VoidCallback onHome;
+  final VoidCallback onNewTab;
   final int tabCount;
   final VoidCallback onOpenTabs;
   final VoidCallback onMenu;
@@ -50,7 +50,7 @@ class BrowserUnifiedBar extends StatefulWidget {
     this.isHome = false,
     this.isPrivate = false,
     this.onFocusChanged,
-    required this.onHome,
+    required this.onNewTab,
     this.tabCount = 1,
     required this.onOpenTabs,
     required this.onMenu,
@@ -121,10 +121,6 @@ class _BrowserUnifiedBarState extends State<BrowserUnifiedBar> {
         ? const Color(0xFF131620)
         : colorScheme.surfaceContainerLowest;
     final fg = darkStyle ? Colors.white : colorScheme.onSurface;
-    final muted = darkStyle ? const Color(0xFFCBD5E1) : colorScheme.onSurfaceVariant;
-    final homeColor = widget.isHome
-        ? (darkStyle ? Colors.white : colorScheme.primary)
-        : muted;
     final dividerColor = widget.isPrivate
         ? Colors.white.withValues(alpha: 0.45)
         : (isDark
@@ -176,29 +172,30 @@ class _BrowserUnifiedBarState extends State<BrowserUnifiedBar> {
       child: SizedBox(
         height: BrowserUnifiedBar.barHeight,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.only(left: 10, right: 6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              BouncyTap(
-                pressedScale: 0.94,
-                overGeckoView: true,
-                child: SizedBox(
-                  width: 40,
-                  height: 44,
-                  child: IconButton(
-                    padding: EdgeInsets.zero,
-                    tooltip: 'Home',
-                    onPressed: widget.onHome,
-                    icon: Icon(
-                      widget.isHome ? PhosphorIcons.houseFill : PhosphorIcons.house,
-                      size: 21,
-                      color: homeColor,
+              Expanded(child: addressBar),
+              if (!widget.isHome)
+                BouncyTap(
+                  pressedScale: 0.94,
+                  overGeckoView: true,
+                  child: SizedBox(
+                    width: 38,
+                    height: 44,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      tooltip: 'New tab',
+                      onPressed: widget.onNewTab,
+                      icon: Icon(
+                        PhosphorIcons.plus,
+                        size: 21,
+                        color: fg,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Expanded(child: addressBar),
               BouncyTap(
                 pressedScale: 0.94,
                 overGeckoView: true,

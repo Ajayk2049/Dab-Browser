@@ -286,7 +286,7 @@ mixin _BrowserViewMixin on
                                 _isAddressBarFocused = focused;
                                 if (focused) _setChromeVisible(true);
                               },
-                              onHome: _loadHome,
+                              onNewTab: () => _newTab(_isPrivateMode, false),
                               tabCount: _activeTabs.where((t) => !t.isHome).length,
                               onOpenTabs: _openTabsSheet,
                               onMenu: _openMenu,

@@ -40,8 +40,21 @@ void main() async {
 
   // Post-first-frame hydration & native Gecko warm-up (unblocks cold start)
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    const MethodChannel('com.dab/downloader').invokeMethod('warmupGecko');
-    DownloadService();
+    void warmupGeckoAndDownloadService() {
+      const MethodChannel('com.dab/downloader').invokeMethod('warmupGecko');
+      DownloadService();
+    }
+
+    if (OnboardingService.instance.hasCompletedOnboarding) {
+      warmupGeckoAndDownloadService();
+    } else {
+      // Let the welcome entrance and hero loop settle before loading Gecko so
+      // native warm-up does not contend with the first animated frames.
+      Future<void>.delayed(
+        const Duration(milliseconds: 1400),
+        warmupGeckoAndDownloadService,
+      );
+    }
     Future.wait([
       BookmarksService.instance.init(),
       QuickLinksService.instance.init(),

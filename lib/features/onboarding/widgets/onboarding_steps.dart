@@ -42,8 +42,10 @@ class WelcomeStepView extends StatelessWidget {
                         animation: anim,
                         start: 0.00,
                         end: 0.46,
-                        offsetY: 20,
-                        beginScale: 0.70,
+                        offsetY: 16,
+                        // Fade/slide only: scaling the hero re-rasterises its
+                        // blurred shadow on every entrance frame.
+                        beginScale: 1.0,
                         child: DabAppLogoWidget(isDark: isDark),
                       ),
                       const SizedBox(height: 24),
@@ -156,7 +158,7 @@ class WelcomeStepView extends StatelessWidget {
                   end: 0.92,
                   offsetY: 12,
                   beginScale: 0.92,
-                  child: OnboardingPageIndicator(count: 5, currentPage: 0, isDark: isDark),
+                  child: OnboardingPageIndicator(count: 6, currentPage: 0, isDark: isDark),
                 ),
                 const SizedBox(height: 14),
                 BouncyReveal(
@@ -246,7 +248,7 @@ class AdBlockingStepView extends StatelessWidget {
                     offsetY: 12,
                     beginScale: 0.96,
                     child: Text(
-                      'STEP 2 OF 5',
+                      'STEP 2 OF 6',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -366,7 +368,7 @@ class AdBlockingStepView extends StatelessWidget {
                   end: 0.90,
                   offsetY: 12,
                   beginScale: 0.92,
-                  child: OnboardingPageIndicator(count: 5, currentPage: 1, isDark: isDark),
+                  child: OnboardingPageIndicator(count: 6, currentPage: 1, isDark: isDark),
                 ),
                 const SizedBox(height: 12),
                 BouncyReveal(
@@ -486,7 +488,7 @@ class SearchEngineStepView extends StatelessWidget {
                     offsetY: 12,
                     beginScale: 0.96,
                     child: Text(
-                      'STEP 3 OF 5',
+                      'STEP 3 OF 6',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -563,7 +565,7 @@ class SearchEngineStepView extends StatelessWidget {
                   end: 0.88,
                   offsetY: 12,
                   beginScale: 0.92,
-                  child: OnboardingPageIndicator(count: 5, currentPage: 2, isDark: isDark),
+                  child: OnboardingPageIndicator(count: 6, currentPage: 2, isDark: isDark),
                 ),
                 const SizedBox(height: 12),
                 BouncyReveal(
@@ -598,12 +600,13 @@ class SearchEngineStepView extends StatelessWidget {
   }
 }
 
-/// Step 5: Setup Complete ("You're all set").
+/// Step 6: Setup Complete ("You're all set").
 class FinishSetupStepView extends StatelessWidget {
   final bool isDark;
   final bool adBlockingEnabled;
   final SearchEngine selectedEngine;
   final ToolbarPosition toolbarPosition;
+  final ThemeMode themeMode;
   final VoidCallback onStartBrowsing;
 
   const FinishSetupStepView({
@@ -612,6 +615,7 @@ class FinishSetupStepView extends StatelessWidget {
     required this.adBlockingEnabled,
     required this.selectedEngine,
     this.toolbarPosition = ToolbarPosition.bottom,
+    this.themeMode = ThemeMode.system,
     required this.onStartBrowsing,
   });
 
@@ -728,6 +732,19 @@ class FinishSetupStepView extends StatelessWidget {
                                 muted: muted,
                               ),
                             ),
+                            BouncyReveal(
+                              animation: anim,
+                              start: 0.54,
+                              end: 0.92,
+                              offsetY: 12,
+                              beginScale: 0.95,
+                              child: _summaryRow(
+                                label: 'Theme',
+                                value: _themeModeLabel(themeMode),
+                                fg: fg,
+                                muted: muted,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -748,7 +765,7 @@ class FinishSetupStepView extends StatelessWidget {
                   end: 0.88,
                   offsetY: 12,
                   beginScale: 0.92,
-                  child: OnboardingPageIndicator(count: 5, currentPage: 4, isDark: isDark),
+                  child: OnboardingPageIndicator(count: 6, currentPage: 5, isDark: isDark),
                 ),
                 const SizedBox(height: 12),
                 BouncyReveal(
@@ -778,6 +795,17 @@ class FinishSetupStepView extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _themeModeLabel(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.system:
+        return 'System default';
+      case ThemeMode.light:
+        return 'Light mode';
+      case ThemeMode.dark:
+        return 'Dark mode';
+    }
   }
 
   Widget _summaryRow({

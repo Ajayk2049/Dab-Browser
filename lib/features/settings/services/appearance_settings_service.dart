@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../browser/utils/storage_persistence_helper.dart';
 import '../models/appearance_settings_model.dart';
 
@@ -11,6 +12,7 @@ class AppearanceSettingsService extends ChangeNotifier {
   AppearanceSettingsService._internal();
 
   static const String _fileName = 'appearance_settings.json';
+  static const MethodChannel _nativeThemeChannel = MethodChannel('com.dab/downloader');
   AppearanceSettingsModel _settings = const AppearanceSettingsModel();
   bool _isInitialized = false;
 
@@ -36,13 +38,25 @@ class AppearanceSettingsService extends ChangeNotifier {
     } catch (e) {
       debugPrint('AppearanceSettingsService.init error: $e');
     }
+    // Android needs the saved choice for the launcher icon + launch splash,
+    // which are resolved natively before Flutter starts next time.
+    await _syncNativeTheme(_settings.themeMode);
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     if (_settings.themeMode == mode) return;
     _settings = _settings.copyWith(themeMode: mode);
     notifyListeners();
+    await _syncNativeTheme(mode);
     await _persist();
+  }
+
+  Future<void> _syncNativeTheme(ThemeMode mode) async {
+    try {
+      await _nativeThemeChannel.invokeMethod('setAppThemeMode', {'mode': mode.name});
+    } catch (e) {
+      debugPrint('AppearanceSettingsService._syncNativeTheme error: $e');
+    }
   }
 
   Future<void> setTextZoomPercent(int percent) async {

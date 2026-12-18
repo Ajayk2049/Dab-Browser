@@ -194,6 +194,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppThemeSurfaces.wrapBaseContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activeActivity = this
@@ -218,6 +222,13 @@ class MainActivity : FlutterActivity() {
         privateTabsChannel = downloaderChannel
         downloaderChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "setAppThemeMode" -> {
+                    AppThemeSurfaces.applyMode(
+                        applicationContext,
+                        call.argument<String>("mode") ?: "system",
+                    )
+                    result.success(true)
+                }
                 "warmupGecko" -> {
                     ensureDownloadServiceBound()
                     CoroutineScope(Dispatchers.Default).launch {
