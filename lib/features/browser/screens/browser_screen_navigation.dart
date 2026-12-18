@@ -114,11 +114,11 @@ mixin _BrowserNavigationMixin
 
   Future<T?> _pushPausedRoute<T>(String route) async {
     if (!_activeTab.isHome) {
-      unawaited(_activeTab.controller.setActive(false, priorityHigh: true));
+      unawaited(_activeTab.controller.setRoutePaused(true));
     }
     final res = await context.push<T>(route);
     if (mounted && !_activeTab.isHome) {
-      unawaited(_activeTab.controller.setActive(true, priorityHigh: true));
+      unawaited(_activeTab.controller.setRoutePaused(false));
     }
     return res;
   }

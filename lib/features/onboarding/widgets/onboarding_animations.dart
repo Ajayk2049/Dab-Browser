@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 /// Respects reduced-motion accessibility settings automatically.
 class OnboardingStepMotion extends StatefulWidget {
   final Duration duration;
+  final bool animate;
   final Widget Function(BuildContext context, Animation<double> animation) builder;
 
   const OnboardingStepMotion({
     super.key,
-    this.duration = const Duration(milliseconds: 950),
+    this.duration = const Duration(milliseconds: 720),
+    this.animate = true,
     required this.builder,
   });
 
@@ -23,8 +25,14 @@ class _OnboardingStepMotionState extends State<OnboardingStepMotion>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration);
-    _controller.forward();
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+      value: widget.animate ? 0.0 : 1.0,
+    );
+    if (widget.animate) {
+      _controller.forward();
+    }
   }
 
   @override

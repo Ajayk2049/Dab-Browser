@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -9,10 +10,11 @@ import '../../settings/services/search_engine_settings_service.dart';
 import '../../settings/services/web_extension_service.dart';
 import '../services/onboarding_service.dart';
 import '../widgets/onboarding_steps.dart';
+import '../widgets/theme_choice_step.dart';
 import '../widgets/toolbar_position_step.dart';
 
-/// 4-step first-run onboarding flow matching Browser_UI_mockup.fig.
-/// Handles uBlock Origin ad-blocking opt-in and default search engine selection.
+/// 6-step first-run onboarding flow matching Browser_UI_mockup.fig.
+/// Handles uBlock Origin opt-in, search engine, toolbar position and theme.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -20,12 +22,26 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends State<OnboardingScreen>
+    with SingleTickerProviderStateMixin {
   int _currentPage = 0;
   bool _isInstallingUBlock = false;
   bool _adBlockingEnabled = false;
   SearchEngine _selectedEngine = SearchEngine.google;
   ToolbarPosition _selectedToolbarPosition = ToolbarPosition.bottom;
+  ThemeMode _selectedThemeMode = ThemeMode.system;
+
+  late final AnimationController _themeRevealController;
+  ThemeMode? _revealMode;
+  bool _revealTargetDark = false;
+  Offset _revealOrigin = Offset.zero;
+  double _revealMaxRadius = 0;
+  bool _revealCommitted = false;
+
+  // The circle finishes expanding at this point; the remaining 32% of the
+  // controller holds the full-screen overlay while MaterialApp's AnimatedTheme
+  // catches up underneath, so removing the overlay is seamless.
+  static const double _revealPhase = 0.68;
 
   static const String _ublockAmoUrl =
       'https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi';
@@ -36,10 +52,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final current = SearchEngineSettingsService.instance.settings.defaultEngine;
     _selectedEngine = current == SearchEngine.custom ? SearchEngine.google : current;
     _selectedToolbarPosition = AppearanceSettingsService.instance.toolbarPosition;
+    _selectedThemeMode = AppearanceSettingsService.instance.themeMode;
+    _themeRevealController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 820),
+    )
+      ..addListener(_handleThemeRevealTick)
+      ..addStatusListener(_handleThemeRevealStatus);
+  }
+
+  @override
+  void dispose() {
+    _themeRevealController.dispose();
+    super.dispose();
   }
 
   void _nextPage() {
-    if (_currentPage < 4) {
+    if (_currentPage < 5) {
       setState(() => _currentPage++);
     }
   }
@@ -89,11 +118,67 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await AppearanceSettingsService.instance.setToolbarPosition(position);
   }
 
+  bool _resolveThemeDark(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.dark:
+        return true;
+      case ThemeMode.light:
+        return false;
+      case ThemeMode.system:
+        return MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    }
+  }
+
+  void _handleThemeRevealTick() {
+    if (_revealCommitted || _revealMode == null) return;
+    if (_themeRevealController.value >= _revealPhase) {
+      _commitThemeReveal();
+    }
+  }
+
+  void _handleThemeRevealStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || _revealMode == null) return;
+    setState(() {
+      _revealMode = null;
+      _revealCommitted = false;
+    });
+  }
+
+  void _commitThemeReveal() {
+    _revealCommitted = true;
+    final mode = _revealMode;
+    if (mode == null) return;
+    setState(() => _selectedThemeMode = mode);
+    unawaited(AppearanceSettingsService.instance.setThemeMode(mode));
+  }
+
+  void _handleSelectThemeMode(ThemeMode mode, Offset origin) {
+    if (_revealMode != null || mode == _selectedThemeMode) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _selectedThemeMode = mode);
+      unawaited(AppearanceSettingsService.instance.setThemeMode(mode));
+      return;
+    }
+
+    final size = MediaQuery.sizeOf(context);
+    final dx = math.max(origin.dx, size.width - origin.dx);
+    final dy = math.max(origin.dy, size.height - origin.dy);
+    setState(() {
+      _revealMode = mode;
+      _revealTargetDark = _resolveThemeDark(mode);
+      _revealOrigin = origin;
+      _revealMaxRadius = math.sqrt(dx * dx + dy * dy) + 12;
+      _revealCommitted = false;
+    });
+    _themeRevealController.forward(from: 0.0);
+  }
+
   Future<void> _handleFinishOnboarding() async {
     await SearchEngineSettingsService.instance.updateSettings(
       (cur) => cur.copyWith(defaultEngine: _selectedEngine),
     );
     await AppearanceSettingsService.instance.setToolbarPosition(_selectedToolbarPosition);
+    await AppearanceSettingsService.instance.setThemeMode(_selectedThemeMode);
     await OnboardingService.instance.completeOnboarding();
     if (mounted) {
       context.go('/');
@@ -132,15 +217,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           onSelectPosition: _handleSelectToolbarPosition,
           onContinue: _nextPage,
         ),
-      _ => FinishSetupStepView(
+      4 => _buildThemeStep(
           key: const ValueKey('onboarding_step_4'),
+          isDark: isDark,
+          selectedMode: _selectedThemeMode,
+          interactive: true,
+        ),
+      _ => FinishSetupStepView(
+          key: const ValueKey('onboarding_step_5'),
           isDark: isDark,
           adBlockingEnabled: _adBlockingEnabled,
           selectedEngine: _selectedEngine,
           toolbarPosition: _selectedToolbarPosition,
+          themeMode: _selectedThemeMode,
           onStartBrowsing: _handleFinishOnboarding,
         ),
     };
+
+    final revealMode = _revealMode;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -152,30 +246,103 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         systemNavigationBarDividerColor: Colors.transparent,
         systemNavigationBarContrastEnforced: false,
       ),
-      child: Scaffold(
-        backgroundColor: bg,
-        body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 360),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) {
-            final isIncoming = child.key == ValueKey('onboarding_step_$_currentPage');
-            final offset = isIncoming
-                ? Tween<Offset>(begin: const Offset(0.08, 0), end: Offset.zero)
-                : Tween<Offset>(begin: const Offset(-0.06, 0), end: Offset.zero);
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: offset.animate(animation),
-                child: child,
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: bg,
+            body: SafeArea(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 360),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) {
+                  final isIncoming = child.key == ValueKey('onboarding_step_$_currentPage');
+                  final offset = isIncoming
+                      ? Tween<Offset>(begin: const Offset(0.08, 0), end: Offset.zero)
+                      : Tween<Offset>(begin: const Offset(-0.06, 0), end: Offset.zero);
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: offset.animate(animation),
+                      child: child,
+                    ),
+                  );
+                },
+                child: step,
               ),
-            );
-          },
-          child: step,
+            ),
+          ),
+          if (revealMode != null) Positioned.fill(child: _buildThemeRevealOverlay(revealMode)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemeStep({
+    Key? key,
+    required bool isDark,
+    required ThemeMode selectedMode,
+    required bool interactive,
+  }) {
+    return ThemeChoiceStepView(
+      key: key,
+      isDark: isDark,
+      selectedMode: selectedMode,
+      animateIntro: interactive,
+      onSelectMode: interactive ? _handleSelectThemeMode : (_, _) {},
+      onContinue: interactive ? _nextPage : () {},
+    );
+  }
+
+  Widget _buildThemeRevealOverlay(ThemeMode mode) {
+    final targetDark = _revealTargetDark;
+    final targetBg = targetDark ? const Color(0xFF0C0E14) : const Color(0xFFF8FAFC);
+
+    return AbsorbPointer(
+      child: AnimatedBuilder(
+        animation: _themeRevealController,
+        builder: (context, child) {
+          final raw = (_themeRevealController.value / _revealPhase).clamp(0.0, 1.0);
+          final eased = Curves.easeInOutCubic.transform(raw);
+          return ClipPath(
+            clipper: _CircularRevealClipper(
+              center: _revealOrigin,
+              radius: _revealMaxRadius * eased,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          );
+        },
+        child: ColoredBox(
+          color: targetBg,
+          child: SafeArea(
+            child: _buildThemeStep(
+              key: const ValueKey('theme_reveal_step'),
+              isDark: targetDark,
+              selectedMode: mode,
+              interactive: false,
+            ),
+          ),
         ),
       ),
-    ),
     );
+  }
+}
+
+class _CircularRevealClipper extends CustomClipper<Path> {
+  final Offset center;
+  final double radius;
+
+  const _CircularRevealClipper({required this.center, required this.radius});
+
+  @override
+  Path getClip(Size size) {
+    if (radius <= 0) return Path();
+    return Path()..addOval(Rect.fromCircle(center: center, radius: radius));
+  }
+
+  @override
+  bool shouldReclip(covariant _CircularRevealClipper oldClipper) {
+    return oldClipper.center != center || oldClipper.radius != radius;
   }
 }

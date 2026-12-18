@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../features/browser/screens/bookmarks_screen.dart';
 import '../features/browser/screens/browser_screen.dart';
@@ -44,6 +45,12 @@ final appRouter = GoRouter(
       name: 'browser',
       builder: (context, state) => const BrowserScreen(),
     ),
+    ShellRoute(
+      builder: (context, state, child) => ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: SafeArea(top: false, bottom: true, child: child),
+      ),
+      routes: [
     GoRoute(
       path: '/bookmarks',
       name: 'bookmarks',
@@ -136,6 +143,8 @@ final appRouter = GoRouter(
         initialInfo:
             state.extra is AppVersionInfo ? state.extra as AppVersionInfo : null,
       ),
+    ),
+      ],
     ),
   ],
 );

@@ -21,14 +21,17 @@ import 'features/settings/services/web_extension_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Probe the fastest platform-view renderer before any GeckoView exists.
-  await PlatformViewRendering.initialize();
+  // Probe the fastest platform-view renderer in parallel with onboarding init
+  // before any GeckoView exists, without blocking cold start unnecessarily.
+  await Future.wait([
+    PlatformViewRendering.initialize(),
+    OnboardingService.instance.init(),
+  ]);
   // Register the extension/native channel handlers before the Gecko runtime
   // installs the bundled sniffer extension, otherwise early `onSniffedMedia`
   // messages are delivered to nobody and dropped.
   WebExtensionService.instance;
   PaintingBinding.instance.imageCache.maximumSizeBytes = 10 * 1024 * 1024;
-  await OnboardingService.instance.init();
   runApp(
     const ProviderScope(
       child: BrowserApp(),
@@ -37,8 +40,21 @@ void main() async {
 
   // Post-first-frame hydration & native Gecko warm-up (unblocks cold start)
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    const MethodChannel('com.dab/downloader').invokeMethod('warmupGecko');
-    DownloadService();
+    void warmupGeckoAndDownloadService() {
+      const MethodChannel('com.dab/downloader').invokeMethod('warmupGecko');
+      DownloadService();
+    }
+
+    if (OnboardingService.instance.hasCompletedOnboarding) {
+      warmupGeckoAndDownloadService();
+    } else {
+      // Let the welcome entrance and hero loop settle before loading Gecko so
+      // native warm-up does not contend with the first animated frames.
+      Future<void>.delayed(
+        const Duration(milliseconds: 1400),
+        warmupGeckoAndDownloadService,
+      );
+    }
     Future.wait([
       BookmarksService.instance.init(),
       QuickLinksService.instance.init(),

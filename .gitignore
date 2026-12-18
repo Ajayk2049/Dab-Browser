@@ -54,6 +54,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Large welcome source media (not bundled)
+/assets/images/dabmeup\ gif.gif
+
 # Reference folders
 snaptube/
 1DM+/

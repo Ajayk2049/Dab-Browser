@@ -4,7 +4,7 @@ import '../../settings/models/appearance_settings_model.dart';
 import 'onboarding_animations.dart';
 import 'onboarding_components.dart';
 
-/// Step 4 of 5: Choose single unified toolbar position (Bottom vs Top).
+/// Step 4 of 6: Choose single unified toolbar position (Bottom vs Top).
 class ToolbarPositionStepView extends StatelessWidget {
   final bool isDark;
   final ToolbarPosition selectedPosition;
@@ -41,7 +41,7 @@ class ToolbarPositionStepView extends StatelessWidget {
                     offsetY: 12,
                     beginScale: 0.96,
                     child: Text(
-                      'STEP 4 OF 5',
+                      'STEP 4 OF 6',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -132,7 +132,7 @@ class ToolbarPositionStepView extends StatelessWidget {
                   end: 0.88,
                   offsetY: 12,
                   beginScale: 0.92,
-                  child: OnboardingPageIndicator(count: 5, currentPage: 3, isDark: isDark),
+                  child: OnboardingPageIndicator(count: 6, currentPage: 3, isDark: isDark),
                 ),
                 const SizedBox(height: 12),
                 BouncyReveal(
@@ -169,7 +169,7 @@ class ToolbarPositionStepView extends StatelessWidget {
                   beginScale: 0.96,
                   child: Center(
                     child: Text(
-                      'You can change this later in Settings › Theme.',
+                      'You can change this later in Settings › Appearance.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 12, color: muted),
                     ),
