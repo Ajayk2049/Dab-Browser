@@ -10,6 +10,7 @@
         <include domain="root" path="homepage_settings.json" />
         <include domain="root" path="search_engine_settings.json" />
         <include domain="root" path="tab_settings.json" />
+        <include domain="root" path="dns_settings.json" />
         <include domain="root" path="download_preferences.json" />
         <include domain="root" path="onboarding_state.json" />
         <include domain="sharedpref" path="ext_prefs.xml" />
@@ -23,6 +24,7 @@
         <include domain="root" path="homepage_settings.json" />
         <include domain="root" path="search_engine_settings.json" />
         <include domain="root" path="tab_settings.json" />
+        <include domain="root" path="dns_settings.json" />
         <include domain="root" path="download_preferences.json" />
         <include domain="root" path="onboarding_state.json" />
         <include domain="sharedpref" path="ext_prefs.xml" />

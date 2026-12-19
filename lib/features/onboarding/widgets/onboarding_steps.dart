@@ -10,11 +10,13 @@ import 'onboarding_icons.dart';
 class WelcomeStepView extends StatelessWidget {
   final bool isDark;
   final VoidCallback onGetStarted;
+  final VoidCallback? onRestoreBackup;
 
   const WelcomeStepView({
     super.key,
     required this.isDark,
     required this.onGetStarted,
+    this.onRestoreBackup,
   });
 
   @override
@@ -169,6 +171,32 @@ class WelcomeStepView extends StatelessWidget {
                   beginScale: 0.94,
                   child: _primaryButton(label: 'Get started', isDark: isDark, onPressed: onGetStarted),
                 ),
+                if (onRestoreBackup != null) ...[
+                  const SizedBox(height: 10),
+                  BouncyReveal(
+                    animation: anim,
+                    start: 0.64,
+                    end: 1.0,
+                    offsetY: 14,
+                    beginScale: 0.96,
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: TextButton.icon(
+                        onPressed: onRestoreBackup,
+                        style: TextButton.styleFrom(
+                          foregroundColor: muted,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        icon: const Icon(PhosphorIcons.floppyDisk, size: 17),
+                        label: const Text(
+                          'Restore from backup',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -215,6 +243,7 @@ class AdBlockingStepView extends StatelessWidget {
   final bool isInstalling;
   final VoidCallback onEnable;
   final VoidCallback onNotNow;
+  final VoidCallback? onBack;
 
   const AdBlockingStepView({
     super.key,
@@ -222,6 +251,7 @@ class AdBlockingStepView extends StatelessWidget {
     required this.isInstalling,
     required this.onEnable,
     required this.onNotNow,
+    this.onBack,
   });
 
   @override
@@ -234,7 +264,7 @@ class AdBlockingStepView extends StatelessWidget {
     return OnboardingStepMotion(
       builder: (context, anim) => Column(
         children: [
-          OnboardingHeaderBar(title: 'Ad blocking', isDark: isDark),
+          OnboardingHeaderBar(title: 'Ad blocking', isDark: isDark, onBack: onBack),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
@@ -449,6 +479,7 @@ class SearchEngineStepView extends StatelessWidget {
   final SearchEngine selectedEngine;
   final ValueChanged<SearchEngine> onSelectEngine;
   final VoidCallback onContinue;
+  final VoidCallback? onBack;
 
   const SearchEngineStepView({
     super.key,
@@ -456,6 +487,7 @@ class SearchEngineStepView extends StatelessWidget {
     required this.selectedEngine,
     required this.onSelectEngine,
     required this.onContinue,
+    this.onBack,
   });
 
   static const _engines = [
@@ -474,7 +506,7 @@ class SearchEngineStepView extends StatelessWidget {
     return OnboardingStepMotion(
       builder: (context, anim) => Column(
         children: [
-          OnboardingHeaderBar(title: 'Search engine', isDark: isDark),
+          OnboardingHeaderBar(title: 'Search engine', isDark: isDark, onBack: onBack),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
@@ -608,6 +640,7 @@ class FinishSetupStepView extends StatelessWidget {
   final ToolbarPosition toolbarPosition;
   final ThemeMode themeMode;
   final VoidCallback onStartBrowsing;
+  final VoidCallback? onBack;
 
   const FinishSetupStepView({
     super.key,
@@ -617,6 +650,7 @@ class FinishSetupStepView extends StatelessWidget {
     this.toolbarPosition = ToolbarPosition.bottom,
     this.themeMode = ThemeMode.system,
     required this.onStartBrowsing,
+    this.onBack,
   });
 
   @override
@@ -627,7 +661,7 @@ class FinishSetupStepView extends StatelessWidget {
     return OnboardingStepMotion(
       builder: (context, anim) => Column(
         children: [
-          OnboardingHeaderBar(title: 'Setup complete', isDark: isDark),
+          OnboardingHeaderBar(title: 'Setup complete', isDark: isDark, onBack: onBack),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(

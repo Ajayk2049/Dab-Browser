@@ -98,6 +98,42 @@ class QuickLinksService extends ChangeNotifier {
     await _persist();
   }
 
+  /// Exports custom home quick links for `.dabbackup` archives.
+  List<Map<String, dynamic>> exportBackup() =>
+      _quickLinks.map((q) => q.toJson()).toList();
+
+  /// Restores quick links, either merging by normalized URL or replacing.
+  Future<int> importBackup({
+    required List<QuickLink> items,
+    required bool replace,
+  }) async {
+    _isInitialized = true;
+    if (replace) {
+      _quickLinks.clear();
+    }
+    final existingUrls = _quickLinks.map((q) => q.url.trim().toLowerCase()).toSet();
+    var added = 0;
+    for (final item in items) {
+      final cleanUrl = _normalizeUrl(item.url);
+      if (cleanUrl.isEmpty) continue;
+      final key = cleanUrl.toLowerCase();
+      if (!replace && existingUrls.contains(key)) continue;
+      final title = item.title.trim().isNotEmpty ? item.title.trim() : cleanUrl;
+      final letter = item.letter.trim().isNotEmpty ? item.letter.trim() : title[0].toUpperCase();
+      _quickLinks.add(QuickLink(
+        id: item.id.isNotEmpty ? item.id : 'ql-${DateTime.now().millisecondsSinceEpoch}-$added',
+        title: title,
+        url: cleanUrl,
+        letter: letter,
+      ));
+      existingUrls.add(key);
+      added++;
+    }
+    notifyListeners();
+    await _persist();
+    return added;
+  }
+
   @visibleForTesting
   void setQuickLinksForTesting(List<QuickLink> items) {
     _quickLinks.clear();

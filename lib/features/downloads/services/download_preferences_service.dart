@@ -119,6 +119,29 @@ class DownloadPreferencesService extends ChangeNotifier {
     unawaited(_persist());
   }
 
+  Map<String, dynamic> exportBackup() => {
+        'parts': _parts,
+        'maxConcurrent': _maxConcurrent,
+        'sortBy': _sortBy.name,
+        'confirmBeforeDownload': _confirmBeforeDownload,
+        'confirmBeforeTorrent': _confirmBeforeTorrent,
+      };
+
+  Future<void> importBackup(Map<String, dynamic> json) async {
+    _isInitialized = true;
+    final stored = (json['parts'] as num?)?.toInt();
+    if (stored != null) _parts = stored.clamp(minParts, maxParts);
+    final storedConcurrent = (json['maxConcurrent'] as num?)?.toInt();
+    if (storedConcurrent != null) {
+      _maxConcurrent = storedConcurrent.clamp(minMaxConcurrent, maxMaxConcurrent);
+    }
+    _sortBy = DownloadSortBy.fromKey(json['sortBy'] as String?);
+    _confirmBeforeDownload = json['confirmBeforeDownload'] as bool? ?? false;
+    _confirmBeforeTorrent = json['confirmBeforeTorrent'] as bool? ?? true;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> _persist() async {
     try {
       await StoragePersistenceHelper.writeData(

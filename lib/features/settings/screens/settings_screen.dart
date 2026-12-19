@@ -334,6 +334,14 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     onTap: () => _openSubRoute('/settings/extensions'),
                   ),
                   SettingsRowItem(
+                    icon: PhosphorIcons.floppyDisk,
+                    title: 'Backup & restore',
+                    subtitle: 'Export or import .dabbackup files',
+                    trailing: _buildChevron(isDark),
+                    isSelected: isLandscapeTablet && _selectedRoute == '/settings/backup',
+                    onTap: () => _openSubRoute('/settings/backup'),
+                  ),
+                  SettingsRowItem(
                     icon: PhosphorIcons.broom,
                     title: 'Clear browsing data',
                     subtitle: 'Erase history, cache, cookies & tokens',
@@ -677,6 +685,17 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           subtitle: 'Manage add-ons and web extensions',
           trailing: _buildChevron(isDark),
           onTap: () => _openSubRoute('/settings/extensions'),
+        ),
+      ),
+      SettingsSearchEntry(
+        section: 'Extensions & Data',
+        keywords: const ['backup', 'restore', 'export', 'import', 'dabbackup', 'bookmarks', 'history', 'encrypt'],
+        row: SettingsRowItem(
+          icon: PhosphorIcons.floppyDisk,
+          title: 'Backup & restore',
+          subtitle: 'Export or import .dabbackup files',
+          trailing: _buildChevron(isDark),
+          onTap: () => _openSubRoute('/settings/backup'),
         ),
       ),
       SettingsSearchEntry(

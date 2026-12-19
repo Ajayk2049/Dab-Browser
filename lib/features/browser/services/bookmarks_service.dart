@@ -173,6 +173,66 @@ class BookmarksService extends ChangeNotifier {
     await _persist();
   }
 
+  /// Exports bookmarks and user-created folders for `.dabbackup` archives.
+  Map<String, dynamic> exportBackup() => {
+        'folders': _userFolders.map((f) => f.toJson()).toList(),
+        'bookmarks': _bookmarks.map((b) => b.toJson()).toList(),
+      };
+
+  /// Restores bookmarks and folders, either merging by normalized URL or replacing.
+  Future<int> importBackup({
+    required List<BookmarkFolder> folders,
+    required List<BookmarkItem> bookmarks,
+    required bool replace,
+  }) async {
+    _isInitialized = true;
+    final folderIdMap = <String, String>{'all': 'all'};
+
+    if (replace) {
+      _userFolders.clear();
+      _bookmarks.clear();
+    }
+
+    for (final folder in folders) {
+      final title = folder.title.trim();
+      if (title.isEmpty || folder.id == 'all' || folder.id == 'all_bookmarks') continue;
+      final existingById = _userFolders.indexWhere((f) => f.id == folder.id);
+      if (existingById >= 0) {
+        folderIdMap[folder.id] = _userFolders[existingById].id;
+        continue;
+      }
+      final existingByTitle = _userFolders.indexWhere(
+        (f) => f.title.trim().toLowerCase() == title.toLowerCase(),
+      );
+      if (existingByTitle >= 0) {
+        folderIdMap[folder.id] = _userFolders[existingByTitle].id;
+        continue;
+      }
+      _userFolders.add(BookmarkFolder(id: folder.id, title: title));
+      folderIdMap[folder.id] = folder.id;
+    }
+
+    final existingUrls = _bookmarks.map((b) => _normalizeUrl(b.url)).toSet();
+    final validFolderIds = {'all', ..._userFolders.map((f) => f.id)};
+    var added = 0;
+
+    for (final bm in bookmarks) {
+      final clean = _normalizeUrl(bm.url);
+      if (clean.isEmpty || clean == 'welcome to dab browser' || clean == 'dab.app/home') continue;
+      if (!replace && existingUrls.contains(clean)) continue;
+      final mappedFolder = folderIdMap[bm.folderId] ?? bm.folderId;
+      final safeFolder = validFolderIds.contains(mappedFolder) ? mappedFolder : 'all';
+      _bookmarks.add(bm.copyWith(folderId: safeFolder));
+      existingUrls.add(clean);
+      added++;
+    }
+
+    notifyListeners();
+    await _persistFolders();
+    await _persist();
+    return added;
+  }
+
   int getBookmarkCountForFolder(String folderId) {
     if (folderId == 'all') return _bookmarks.length;
     return _bookmarks.where((b) => b.folderId == folderId).length;

@@ -137,6 +137,11 @@ final appRouter = GoRouter(
       builder: (context, state) => const ClearBrowsingDataScreen(),
     ),
     GoRoute(
+      path: '/settings/backup',
+      name: 'backup_restore_settings',
+      builder: (context, state) => const BackupRestoreScreen(),
+    ),
+    GoRoute(
       path: '/settings/update',
       name: 'app_update',
       builder: (context, state) => AppUpdateScreen(

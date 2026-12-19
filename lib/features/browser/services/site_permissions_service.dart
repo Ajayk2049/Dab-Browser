@@ -82,6 +82,42 @@ class SitePermissionsService extends ChangeNotifier {
     await _persist();
   }
 
+  /// Number of hosts with at least one allowed permission.
+  int get hostCount => _permissionsByHost.length;
+
+  /// Exports allowed site permissions for `.dabbackup` archives.
+  Map<String, Map<String, bool>> exportBackup() => {
+        for (final entry in _permissionsByHost.entries)
+          entry.key: Map<String, bool>.from(entry.value),
+      };
+
+  /// Restores site permissions, either merging allowed entries or replacing.
+  Future<int> importBackup({
+    required Map<String, Map<String, bool>> permissions,
+    required bool replace,
+  }) async {
+    _isInitialized = true;
+    if (replace) {
+      _permissionsByHost.clear();
+    }
+    var count = 0;
+    permissions.forEach((rawHost, perms) {
+      final host = _cleanHost(rawHost);
+      if (host.isEmpty) return;
+      final allowed = perms.entries.where((e) => e.value == true);
+      if (allowed.isEmpty) return;
+      final target = _permissionsByHost.putIfAbsent(host, () => {});
+      for (final e in allowed) {
+        target[e.key] = true;
+      }
+      count++;
+    });
+    notifyListeners();
+    await _syncToNative();
+    await _persist();
+    return count;
+  }
+
   @visibleForTesting
   void setPermissionsForTesting(Map<String, Map<String, bool>> data) {
     _permissionsByHost.clear();

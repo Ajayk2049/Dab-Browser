@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../screens/app_links_settings_screen.dart';
 import '../screens/app_update_screen.dart';
+import '../screens/backup_restore_screen.dart';
 import '../screens/clear_browsing_data_screen.dart';
 import '../screens/dns_settings_screen.dart';
 import '../screens/downloads_settings_screen.dart';
@@ -65,6 +66,8 @@ class _SettingsDetailPaneState extends State<SettingsDetailPane> {
         return const TextSizeSettingsScreen();
       case '/settings/clear-data':
         return const ClearBrowsingDataScreen();
+      case '/settings/backup':
+        return const BackupRestoreScreen();
       case '/settings/update':
         return const AppUpdateScreen();
       default:

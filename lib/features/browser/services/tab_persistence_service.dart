@@ -127,4 +127,46 @@ class TabPersistenceService {
   }
 
   Future<void> saveTabs(List<TabPersistenceRecord> tabs) => saveSession(tabs);
+
+  /// Exports the current saved normal-tab session for `.dabbackup` archives.
+  Future<Map<String, dynamic>> exportBackup() async {
+    final snap = await loadSession();
+    return {
+      'activeTabUrl': snap.activeTabUrl,
+      'tabs': snap.tabs.map((t) => t.toJson()).toList(),
+    };
+  }
+
+  /// Restores saved normal tabs, either merging by URL or replacing.
+  Future<int> importBackup({
+    required List<TabPersistenceRecord> tabs,
+    String? activeTabUrl,
+    required bool replace,
+  }) async {
+    final validIncoming = tabs.where((t) => _isValidUrl(t.url)).toList();
+    if (replace) {
+      final active = (activeTabUrl != null && validIncoming.any((t) => t.url == activeTabUrl))
+          ? activeTabUrl
+          : (validIncoming.isNotEmpty ? validIncoming.last.url : null);
+      await saveSession(validIncoming, activeTabUrl: active);
+      return validIncoming.length;
+    }
+
+    final existing = await loadSession();
+    final merged = List<TabPersistenceRecord>.from(existing.tabs);
+    final seenUrls = merged.map((t) => t.url).toSet();
+    var added = 0;
+    for (final tab in validIncoming) {
+      if (seenUrls.add(tab.url)) {
+        merged.add(tab);
+        added++;
+      }
+    }
+    final active = existing.activeTabUrl ??
+        ((activeTabUrl != null && merged.any((t) => t.url == activeTabUrl))
+            ? activeTabUrl
+            : (merged.isNotEmpty ? merged.last.url : null));
+    await saveSession(merged, activeTabUrl: active);
+    return added;
+  }
 }

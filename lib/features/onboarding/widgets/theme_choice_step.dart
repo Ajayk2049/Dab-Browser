@@ -13,6 +13,7 @@ class ThemeChoiceStepView extends StatelessWidget {
   final ThemeMode selectedMode;
   final ThemeModeSelected onSelectMode;
   final VoidCallback onContinue;
+  final VoidCallback? onBack;
   final bool animateIntro;
 
   const ThemeChoiceStepView({
@@ -21,6 +22,7 @@ class ThemeChoiceStepView extends StatelessWidget {
     required this.selectedMode,
     required this.onSelectMode,
     required this.onContinue,
+    this.onBack,
     this.animateIntro = true,
   });
 
@@ -35,7 +37,7 @@ class ThemeChoiceStepView extends StatelessWidget {
       animate: animateIntro,
       builder: (context, anim) => Column(
         children: [
-          OnboardingHeaderBar(title: 'Theme', isDark: isDark),
+          OnboardingHeaderBar(title: 'Theme', isDark: isDark, onBack: onBack),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),

@@ -163,4 +163,11 @@ class HomepageSettingsService extends ChangeNotifier {
       debugPrint('HomepageSettingsService.updateSettings error: $e');
     }
   }
+
+  Map<String, dynamic> exportBackup() => _settings.toJson();
+
+  Future<void> importBackup(Map<String, dynamic> json) async {
+    _initFuture = Future<void>.value();
+    await updateSettings((_) => HomepageSettingsModel.fromJson(json));
+  }
 }

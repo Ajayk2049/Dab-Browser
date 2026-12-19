@@ -96,6 +96,24 @@ class BrowserBehaviorSettingsService extends ChangeNotifier {
     await _persist();
   }
 
+  Map<String, dynamic> exportBackup() => {
+        'appLinksMode': _appLinksMode.storageKey,
+        'backgroundPlayEnabled': _backgroundPlayEnabled,
+        'mediaControlsEnabled': _mediaControlsEnabled,
+        'preventHorizontalOverflow': _preventHorizontalOverflow,
+      };
+
+  Future<void> importBackup(Map<String, dynamic> json) async {
+    _initFuture = Future<void>.value();
+    _appLinksMode = AppLinksMode.fromKey(json['appLinksMode'] as String?);
+    _backgroundPlayEnabled = json['backgroundPlayEnabled'] as bool? ?? false;
+    _mediaControlsEnabled = json['mediaControlsEnabled'] as bool? ?? true;
+    _preventHorizontalOverflow = json['preventHorizontalOverflow'] as bool? ?? true;
+    notifyListeners();
+    await _syncToNative();
+    await _persist();
+  }
+
   Future<void> refreshPermissionStatus() async {
     try {
       final res = await _channel.invokeMapMethod<String, dynamic>('getMediaPermissionsStatus');

@@ -75,6 +75,17 @@ class AppearanceSettingsService extends ChangeNotifier {
     await _persist();
   }
 
+  Map<String, dynamic> exportBackup() => _settings.toJson();
+
+  Future<void> importBackup(Map<String, dynamic> json) async {
+    _isInitialized = true;
+    _settings = AppearanceSettingsModel.fromJson(json);
+    notifyListeners();
+    await _syncNativeTheme(_settings.themeMode);
+    onFontSizeFactorChanged?.call(_settings.fontSizeFactor);
+    await _persist();
+  }
+
   Future<void> _persist() async {
     try {
       final data = jsonEncode(_settings.toJson());

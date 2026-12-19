@@ -157,6 +157,13 @@ class SearchEngineSettingsService extends ChangeNotifier {
     }
   }
 
+  Map<String, dynamic> exportBackup() => _settings.toJson();
+
+  Future<void> importBackup(Map<String, dynamic> json) async {
+    _isInitialized = true;
+    await updateSettings((_) => SearchEngineSettingsModel.fromJson(json));
+  }
+
   /// Reorders the active built-in search engines cleanly.
   /// [newIndex] is the final insertion index (already adjusted by the caller).
   Future<void> reorderEngines(int oldIndex, int newIndex) async {

@@ -131,6 +131,25 @@ class DnsSettingsService extends ChangeNotifier {
     await syncToNative();
   }
 
+  Map<String, dynamic> exportBackup() => {
+        'provider': _provider.id,
+        'customDohUrl': _customDohUrl,
+      };
+
+  Future<void> importBackup(Map<String, dynamic> json) async {
+    _isInitialized = true;
+    final parsedProvider = DnsProvider.fromId(json['provider'] as String?);
+    final rawDoh = (json['customDohUrl'] as String? ?? '').trim();
+    final safeDoh = isValidDohUrl(rawDoh) ? rawDoh : '';
+    _provider = (parsedProvider == DnsProvider.custom && safeDoh.isEmpty)
+        ? DnsProvider.system
+        : parsedProvider;
+    _customDohUrl = safeDoh;
+    notifyListeners();
+    await _persist();
+    await syncToNative();
+  }
+
   Future<void> syncToNative() async {
     try {
       await _channel.invokeMethod<bool>('setDnsConfig', {

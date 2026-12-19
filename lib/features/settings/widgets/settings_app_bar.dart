@@ -40,24 +40,39 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
     final fieldBg = isDark ? const Color(0xFF131722) : Colors.white;
     final fieldBorder = isDark ? const Color(0xFF272E3F) : const Color(0xFFE2E8F0);
 
+    final showBack = ModalRoute.of(context)?.canPop ?? false;
+    final Widget? trailingWidget = customTrailing ??
+        (onMore != null
+            ? _CircleButton(
+                onTap: onMore,
+                isDark: isDark,
+                child: Icon(PhosphorIcons.dotsThreeVertical, size: 20.0, color: fgColor),
+              )
+            : (showSearch
+                ? _CircleButton(
+                    onTap: onSearch,
+                    isDark: isDark,
+                    child: Icon(PhosphorIcons.magnifyingGlass, size: 20.0, color: fgColor),
+                  )
+                : null));
+
     return SafeArea(
       bottom: false,
       child: Container(
+        width: double.infinity,
         height: 60.0,
         padding: const EdgeInsets.symmetric(horizontal: 16.0),
-        child: Row(
-          children: [
-            if (isSearching || (ModalRoute.of(context)?.canPop ?? false)) ...[
-              _CircleButton(
-                onTap: isSearching ? (onCloseSearch ?? onBack) : onBack,
-                isDark: isDark,
-                child: Icon(PhosphorIcons.caretLeft, size: 20.0, color: fgColor),
-              ),
-              const SizedBox(width: 10.0),
-            ],
-            Expanded(
-              child: isSearching
-                  ? Container(
+        child: isSearching
+            ? Row(
+                children: [
+                  _CircleButton(
+                    onTap: onCloseSearch ?? onBack,
+                    isDark: isDark,
+                    child: Icon(PhosphorIcons.caretLeft, size: 20.0, color: fgColor),
+                  ),
+                  const SizedBox(width: 10.0),
+                  Expanded(
+                    child: Container(
                       height: 40.0,
                       padding: const EdgeInsets.symmetric(horizontal: 14.0),
                       decoration: BoxDecoration(
@@ -78,10 +93,27 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
                           hintStyle: TextStyle(fontFamily: 'Inter', fontSize: 14.0, color: hintColor),
                         ),
                       ),
-                    )
-                  : Center(
+                    ),
+                  ),
+                  const SizedBox(width: 10.0),
+                  _CircleButton(
+                    onTap: onCloseSearch,
+                    isDark: isDark,
+                    child: Icon(PhosphorIcons.x, size: 18.0, color: fgColor),
+                  ),
+                ],
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 56.0),
                       child: Text(
                         title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'Inter',
                           fontSize: 17.0,
@@ -91,32 +123,23 @@ class SettingsAppBar extends StatelessWidget implements PreferredSizeWidget {
                         ),
                       ),
                     ),
-            ),
-            const SizedBox(width: 10.0),
-            if (isSearching)
-              _CircleButton(
-                onTap: onCloseSearch,
-                isDark: isDark,
-                child: Icon(PhosphorIcons.x, size: 18.0, color: fgColor),
-              )
-            else if (customTrailing != null)
-              customTrailing!
-            else if (onMore != null)
-              _CircleButton(
-                onTap: onMore,
-                isDark: isDark,
-                child: Icon(PhosphorIcons.dotsThreeVertical, size: 20.0, color: fgColor),
-              )
-            else if (showSearch)
-              _CircleButton(
-                onTap: onSearch,
-                isDark: isDark,
-                child: Icon(PhosphorIcons.magnifyingGlass, size: 20.0, color: fgColor),
-              )
-            else
-              const SizedBox(width: 40.0),
-          ],
-        ),
+                  ),
+                  if (showBack)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _CircleButton(
+                        onTap: onBack,
+                        isDark: isDark,
+                        child: Icon(PhosphorIcons.caretLeft, size: 20.0, color: fgColor),
+                      ),
+                    ),
+                  if (trailingWidget != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: trailingWidget,
+                    ),
+                ],
+              ),
       ),
     );
   }

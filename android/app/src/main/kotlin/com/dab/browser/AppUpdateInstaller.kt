@@ -3,6 +3,7 @@ package com.dab.browser
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -74,4 +75,53 @@ object AppUpdateInstaller {
             "INSTALL_ERROR"
         }
     }
+
+    /**
+     * Deletes every cached `.apk` and `.part` file inside `cacheDir/updates`.
+     * Called immediately on `ACTION_MY_PACKAGE_REPLACED` once the update lands.
+     */
+    fun clearAllUpdateArtifacts(context: Context) {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.exists() || !dir.isDirectory) return
+        runCatching {
+            dir.listFiles()?.forEach { file ->
+                if (!file.isFile) return@forEach
+                val lower = file.name.lowercase()
+                if (lower.endsWith(".apk") || lower.endsWith(".part")) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+    }
+
+    /**
+     * Startup offline fallback: removes any cached update APK whose
+     * `versionCode` is already installed or older than the running app.
+     * Leaves APKs for newer versions untouched so retries still avoid re-downloading.
+     */
+    @Suppress("DEPRECATION")
+    fun cleanupInstalledOrOlderApks(context: Context) {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.exists() || !dir.isDirectory) return
+        val installedCode = runCatching {
+            versionCodeOf(context.packageManager.getPackageInfo(context.packageName, 0))
+        }.getOrNull() ?: return
+        runCatching {
+            dir.listFiles()?.forEach { file ->
+                if (!file.isFile || !file.name.lowercase().endsWith(".apk")) return@forEach
+                val archive = runCatching {
+                    context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                }.getOrNull() ?: return@forEach
+                if (archive.packageName == context.packageName &&
+                    versionCodeOf(archive) <= installedCode
+                ) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun versionCodeOf(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
 }

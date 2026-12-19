@@ -107,4 +107,11 @@ class TabSettingsService extends ChangeNotifier {
       debugPrint('TabSettingsService.updateSettings error: $e');
     }
   }
+
+  Map<String, dynamic> exportBackup() => _settings.toJson();
+
+  Future<void> importBackup(Map<String, dynamic> json) async {
+    _initFuture = Future<void>.value();
+    await updateSettings((_) => TabSettingsModel.fromJson(json));
+  }
 }

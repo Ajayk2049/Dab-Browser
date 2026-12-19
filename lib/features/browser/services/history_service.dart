@@ -162,6 +162,47 @@ class HistoryService extends ChangeNotifier {
   /// Completely wipes all history.
   Future<void> clearAll() => clearHistory();
 
+  /// Exports history items for `.dabbackup` archives.
+  List<Map<String, dynamic>> exportBackup() =>
+      _items.map((i) => i.toJson()).toList();
+
+  /// Restores history entries, deduplicating by normalized URL and keeping the newest timestamp.
+  Future<int> importBackup({
+    required List<HistoryItem> items,
+    required bool replace,
+  }) async {
+    _isInitialized = true;
+    final mergedByUrl = <String, HistoryItem>{};
+
+    if (!replace) {
+      for (final existing in _items) {
+        final norm = normalizeUrl(existing.url);
+        if (!isHomeUrl(norm)) mergedByUrl[norm] = existing;
+      }
+    }
+
+    var count = 0;
+    for (final incoming in items) {
+      final norm = normalizeUrl(incoming.url);
+      if (isHomeUrl(norm)) continue;
+      final current = mergedByUrl[norm];
+      if (current == null || incoming.timestamp.isAfter(current.timestamp)) {
+        mergedByUrl[norm] = incoming;
+      }
+      count++;
+    }
+
+    final sorted = mergedByUrl.values.toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    _items
+      ..clear()
+      ..addAll(sorted.take(_maxItems));
+    _rebuildIndex();
+    notifyListeners();
+    await _persist();
+    return replace ? _items.length : count;
+  }
+
   void _schedulePersist() {
     _persistTimer?.cancel();
     _persistTimer = Timer(const Duration(seconds: 3), () => _persist());

@@ -8,29 +8,69 @@ import 'onboarding_animations.dart';
 class OnboardingHeaderBar extends StatelessWidget {
   final String title;
   final bool isDark;
+  final VoidCallback? onBack;
 
   const OnboardingHeaderBar({
     super.key,
     this.title = '',
     required this.isDark,
+    this.onBack,
   });
 
   @override
   Widget build(BuildContext context) {
     final fg = isDark ? Colors.white : const Color(0xFF0F172A);
+    final btnBg = isDark ? const Color(0xFF131722) : Colors.white;
+    final btnBorder = isDark ? const Color(0xFF272E3F) : const Color(0xFFE2E8F0);
 
     return SizedBox(
+      width: double.infinity,
       height: 52,
-      child: Center(
-        child: Text(
-          title,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: fg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 64),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: fg,
+                ),
+              ),
+            ),
           ),
-        ),
+          if (onBack != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: Tooltip(
+                  message: 'Back',
+                  child: Material(
+                    color: btnBg,
+                    shape: CircleBorder(side: BorderSide(color: btnBorder)),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onBack,
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Center(
+                          child: Icon(PhosphorIcons.caretLeft, size: 18, color: fg),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

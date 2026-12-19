@@ -8,6 +8,7 @@ import '../../settings/models/appearance_settings_model.dart';
 import '../../settings/services/appearance_settings_service.dart';
 import '../../settings/services/search_engine_settings_service.dart';
 import '../../settings/services/web_extension_service.dart';
+import '../../settings/widgets/backup_restore_sheets.dart';
 import '../services/onboarding_service.dart';
 import '../widgets/onboarding_steps.dart';
 import '../widgets/theme_choice_step.dart';
@@ -25,6 +26,7 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
   int _currentPage = 0;
+  bool _navigatingBack = false;
   bool _isInstallingUBlock = false;
   bool _adBlockingEnabled = false;
   SearchEngine _selectedEngine = SearchEngine.google;
@@ -69,7 +71,37 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   void _nextPage() {
     if (_currentPage < 5) {
-      setState(() => _currentPage++);
+      setState(() {
+        _navigatingBack = false;
+        _currentPage++;
+      });
+    }
+  }
+
+  void _previousPage() {
+    if (_currentPage > 0) {
+      setState(() {
+        _navigatingBack = true;
+        _currentPage--;
+      });
+    }
+  }
+
+  Future<void> _handleRestoreFromBackup() async {
+    final result = await BackupRestoreFlow.pickAndRestore(
+      context,
+      isOnboarding: true,
+    );
+    if (result == null || !mounted) return;
+    final current = SearchEngineSettingsService.instance.settings.defaultEngine;
+    setState(() {
+      _selectedEngine = current == SearchEngine.custom ? SearchEngine.google : current;
+      _selectedToolbarPosition = AppearanceSettingsService.instance.toolbarPosition;
+      _selectedThemeMode = AppearanceSettingsService.instance.themeMode;
+    });
+    await OnboardingService.instance.completeOnboarding();
+    if (mounted) {
+      context.go('/');
     }
   }
 
@@ -195,6 +227,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           key: const ValueKey('onboarding_step_0'),
           isDark: isDark,
           onGetStarted: _nextPage,
+          onRestoreBackup: _handleRestoreFromBackup,
         ),
       1 => AdBlockingStepView(
           key: const ValueKey('onboarding_step_1'),
@@ -202,6 +235,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           isInstalling: _isInstallingUBlock,
           onEnable: _handleEnableAdBlocking,
           onNotNow: _handleSkipAdBlocking,
+          onBack: _previousPage,
         ),
       2 => SearchEngineStepView(
           key: const ValueKey('onboarding_step_2'),
@@ -209,6 +243,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           selectedEngine: _selectedEngine,
           onSelectEngine: _handleSelectEngine,
           onContinue: _handleSearchContinue,
+          onBack: _previousPage,
         ),
       3 => ToolbarPositionStepView(
           key: const ValueKey('onboarding_step_3'),
@@ -216,6 +251,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           selectedPosition: _selectedToolbarPosition,
           onSelectPosition: _handleSelectToolbarPosition,
           onContinue: _nextPage,
+          onBack: _previousPage,
         ),
       4 => _buildThemeStep(
           key: const ValueKey('onboarding_step_4'),
@@ -231,12 +267,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           toolbarPosition: _selectedToolbarPosition,
           themeMode: _selectedThemeMode,
           onStartBrowsing: _handleFinishOnboarding,
+          onBack: _previousPage,
         ),
     };
 
     final revealMode = _revealMode;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return PopScope(
+      canPop: _currentPage == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _currentPage > 0) {
+          _previousPage();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -257,9 +301,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 switchOutCurve: Curves.easeInCubic,
                 transitionBuilder: (child, animation) {
                   final isIncoming = child.key == ValueKey('onboarding_step_$_currentPage');
+                  final dir = _navigatingBack ? -1.0 : 1.0;
                   final offset = isIncoming
-                      ? Tween<Offset>(begin: const Offset(0.08, 0), end: Offset.zero)
-                      : Tween<Offset>(begin: const Offset(-0.06, 0), end: Offset.zero);
+                      ? Tween<Offset>(begin: Offset(0.08 * dir, 0), end: Offset.zero)
+                      : Tween<Offset>(begin: Offset(-0.06 * dir, 0), end: Offset.zero);
                   return FadeTransition(
                     opacity: animation,
                     child: SlideTransition(
@@ -274,6 +319,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ),
           if (revealMode != null) Positioned.fill(child: _buildThemeRevealOverlay(revealMode)),
         ],
+      ),
       ),
     );
   }
@@ -291,6 +337,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       animateIntro: interactive,
       onSelectMode: interactive ? _handleSelectThemeMode : (_, _) {},
       onContinue: interactive ? _nextPage : () {},
+      onBack: interactive ? _previousPage : null,
     );
   }
 

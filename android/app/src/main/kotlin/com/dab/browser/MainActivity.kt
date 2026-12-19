@@ -209,6 +209,10 @@ class MainActivity : FlutterActivity() {
             }
         }
         extractIncomingIntentUrl(applicationContext, intent)?.let { pendingExternalUrl = it }
+        val appCtx = applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            AppUpdateInstaller.cleanupInstalledOrOlderApks(appCtx)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -628,6 +632,87 @@ class MainActivity : FlutterActivity() {
                 }
                 "openNotificationSettings" -> {
                     result.success(openNotificationSettings())
+                }
+                "saveBackupFile" -> {
+                    val fileName = call.argument<String>("fileName") ?: "dab-browser-backup.dabbackup"
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.success(mapOf("status" to "error", "error" to "Empty backup payload"))
+                    } else {
+                        BackupFileHelper.createBackupDocument(this, fileName, bytes) { payload ->
+                            runOnUiThread { result.success(payload) }
+                        }
+                    }
+                }
+                "openBackupFile" -> {
+                    BackupFileHelper.openBackupDocument(this) { payload ->
+                        runOnUiThread { result.success(payload) }
+                    }
+                }
+                "shareBackupFile" -> {
+                    val fileName = call.argument<String>("fileName") ?: "dab-browser-backup.dabbackup"
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.success(false)
+                    } else {
+                        result.success(BackupFileHelper.shareBackupBytes(this, fileName, bytes))
+                    }
+                }
+                "backupSha256" -> {
+                    val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
+                    result.success(BackupFileHelper.sha256Hex(bytes))
+                }
+                "backupEncrypt" -> {
+                    val plaintext = call.argument<ByteArray>("plaintext")
+                    val password = call.argument<String>("password")
+                    val iterations = call.argument<Int>("iterations") ?: 120_000
+                    if (plaintext == null || password.isNullOrEmpty()) {
+                        result.error("INVALID_ARGS", "Missing plaintext or password", null)
+                    } else {
+                        CoroutineScope(Dispatchers.Default).launch {
+                            val enc = BackupFileHelper.encryptAesGcm(plaintext, password, iterations)
+                            withContext(Dispatchers.Main) { result.success(enc) }
+                        }
+                    }
+                }
+                "backupDecrypt" -> {
+                    val ciphertext = call.argument<ByteArray>("ciphertext")
+                    val password = call.argument<String>("password")
+                    val salt = call.argument<String>("salt")
+                    val iv = call.argument<String>("iv")
+                    val iterations = call.argument<Int>("iterations") ?: 120_000
+                    if (ciphertext == null || password.isNullOrEmpty() || salt.isNullOrEmpty() || iv.isNullOrEmpty()) {
+                        result.success(mapOf("status" to "error", "error" to "INVALID_ARGS"))
+                    } else {
+                        CoroutineScope(Dispatchers.Default).launch {
+                            val dec = BackupFileHelper.decryptAesGcm(ciphertext, password, salt, iv, iterations)
+                            withContext(Dispatchers.Main) { result.success(dec) }
+                        }
+                    }
+                }
+                "exportDownloadHistory" -> {
+                    CoroutineScope(Dispatchers.IO).launch {
+                        val rows = BackupFileHelper.exportDownloadHistory(applicationContext)
+                        withContext(Dispatchers.Main) { result.success(rows) }
+                    }
+                }
+                "importDownloadHistory" -> {
+                    val rawRows = call.argument<List<*>>("rows") ?: emptyList<Any?>()
+                    val rows = rawRows.filterIsInstance<Map<*, *>>()
+                    val replace = call.argument<Boolean>("replace") ?: false
+                    CoroutineScope(Dispatchers.IO).launch {
+                        val count = BackupFileHelper.importDownloadHistory(applicationContext, rows, replace)
+                        withContext(Dispatchers.Main) { result.success(count) }
+                    }
+                }
+                "exportExtensionPrefs" -> {
+                    result.success(BackupFileHelper.exportExtensionPrefs(applicationContext))
+                }
+                "importExtensionPrefs" -> {
+                    val prefs = call.argument<Map<*, *>>("prefs") ?: emptyMap<String, Any?>()
+                    val replace = call.argument<Boolean>("replace") ?: false
+                    BackupFileHelper.importExtensionPrefs(applicationContext, prefs, replace)
+                    result.success(true)
                 }
                 else -> result.notImplemented()
             }

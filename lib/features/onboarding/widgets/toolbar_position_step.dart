@@ -10,6 +10,7 @@ class ToolbarPositionStepView extends StatelessWidget {
   final ToolbarPosition selectedPosition;
   final ValueChanged<ToolbarPosition> onSelectPosition;
   final VoidCallback onContinue;
+  final VoidCallback? onBack;
 
   const ToolbarPositionStepView({
     super.key,
@@ -17,6 +18,7 @@ class ToolbarPositionStepView extends StatelessWidget {
     required this.selectedPosition,
     required this.onSelectPosition,
     required this.onContinue,
+    this.onBack,
   });
 
   @override
@@ -27,7 +29,7 @@ class ToolbarPositionStepView extends StatelessWidget {
     return OnboardingStepMotion(
       builder: (context, anim) => Column(
         children: [
-          OnboardingHeaderBar(title: 'Toolbar position', isDark: isDark),
+          OnboardingHeaderBar(title: 'Toolbar position', isDark: isDark, onBack: onBack),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
