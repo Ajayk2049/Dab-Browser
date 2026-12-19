@@ -303,6 +303,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
   }
 
   Future<void> _openTabsSheet() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     _isTabsSheetOpen = true;
     try {
       await BrowserShortcutHelper.openTabsSheet(

@@ -13,12 +13,14 @@ mixin _BrowserViewMixin on
     final padding = MediaQuery.paddingOf(context);
     final bottomInset = padding.bottom;
     final topInset = padding.top;
+    // The menu must clear an open keyboard exactly like the bottom bar does.
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final isTablet = ResponsiveLayout.isTablet(context);
     final isBottomBar = !isTablet &&
         AppearanceSettingsService.instance.toolbarPosition == ToolbarPosition.bottom;
     final openFromTop = !isBottomBar;
     final isBookmarked = !_activeTab.isHome && BookmarksService.instance.isBookmarked(_activeTab.url);
-    final key = '${_activeTab.canGoForward}|$_isAppFullScreen|${_activeTab.isHome}|${_activeTab.isDesktopMode}|$isBookmarked|$openFromTop|$bottomInset|$topInset';
+    final key = '${_activeTab.canGoForward}|$_isAppFullScreen|${_activeTab.isHome}|${_activeTab.isDesktopMode}|$isBookmarked|$openFromTop|$bottomInset|$topInset|$keyboardInset';
     if (_menuOverlayWidget == null || _menuOverlayKey != key) {
       _menuOverlayKey = key;
       _menuOverlayWidget = BrowserMenuOverlay(
@@ -29,7 +31,7 @@ mixin _BrowserViewMixin on
         isBookmarked: isBookmarked,
         openFromTop: openFromTop,
         top: (isTablet ? _topBarHeight + TabletTabStrip.height : BrowserUnifiedBar.barHeight) + 6.0,
-        bottom: BrowserUnifiedBar.barHeight + bottomInset + 6.0,
+        bottom: keyboardInset + BrowserUnifiedBar.barHeight + (keyboardInset > 0 ? 0.0 : bottomInset) + 6.0,
         isOpenListenable: _menuOpenNotifier,
         onDismiss: _closeMenu,
         onSelected: (action) {
@@ -54,6 +56,12 @@ mixin _BrowserViewMixin on
     final baseCanHandleBack = _isFullScreen || _isAppFullScreen || _activeTab.canGoBack || !_activeTab.isHome;
     final isCurrentBookmarked = BookmarksService.instance.isBookmarked(_activeTab.url);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // The Gecko surface must never resize with the IME (surface resizes are
+    // the root of the stale-frame overlay), so the Scaffold no longer avoids
+    // the keyboard. Every Flutter overlay below owns the IME inset manually.
+    final keyboardInset = keyboardOpen ? MediaQuery.viewInsetsOf(context).bottom : 0.0;
+    final addressBarHasFocus = _urlFocusNode.hasFocus;
+    final bottomBarKeyboardOffset = addressBarHasFocus ? keyboardInset : 0.0;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final isTablet = ResponsiveLayout.isTablet(context);
@@ -75,6 +83,7 @@ mixin _BrowserViewMixin on
 
     final scaffold = Scaffold(
         backgroundColor: hideChrome ? Colors.black : barBgColor,
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
           top: !hideChrome,
           // The bottom bar owns the navigation-bar inset itself so its color
@@ -99,17 +108,23 @@ mixin _BrowserViewMixin on
                   ),
                 ),
               Positioned.fill(
-                child: IndexedStack(
-                  index: activeIndex,
-                  children: [
-                    for (final tab in allTabs)
-                      _cachedTabView(
-                        tab,
-                        keyboardOpen: keyboardOpen,
-                        bottomInset: bottomInset,
-                        devicePixelRatio: devicePixelRatio,
-                      ),
-                  ],
+                child: Padding(
+                  // Flutter-rendered tab content (home, internal pages, error
+                  // views) still avoids the keyboard exactly as before; the
+                  // Gecko host below is exempt, which is the whole point.
+                  padding: EdgeInsets.only(bottom: keyboardInset),
+                  child: IndexedStack(
+                    index: activeIndex,
+                    children: [
+                      for (final tab in allTabs)
+                        _cachedTabView(
+                          tab,
+                          keyboardOpen: keyboardOpen,
+                          bottomInset: bottomInset,
+                          devicePixelRatio: devicePixelRatio,
+                        ),
+                    ],
+                  ),
                 ),
               ),
               if (!hideChrome && !_activeTab.isHome)
@@ -119,7 +134,7 @@ mixin _BrowserViewMixin on
                   forceVisible: YoutubeGrabberService.extractVideoId(_activeTab.url) != null,
                   chromeAnimation: keyboardOpen ? null : _chromeAnimation,
                   bottomBarHeight: effectiveBottomBarHeight,
-                  bottomInset: bottomInset,
+                  bottomInset: keyboardOpen ? bottomBarKeyboardOffset : bottomInset,
                   refreshListenable: _mediaVersionNotifier,
                   countBuilder: () => _detectedMedia.length,
                   forceVisibleBuilder: () => YoutubeGrabberService.extractVideoId(_activeTab.url) != null,
@@ -231,7 +246,9 @@ mixin _BrowserViewMixin on
               if (!hideChrome && !isTablet)
                 Positioned(
                   top: isBottomBar ? null : 0,
-                  bottom: isBottomBar ? 0 : null,
+                  // Ride above the keyboard only while editing the address bar;
+                  // webpage inputs keep the bar behind the keyboard like Chrome/Firefox.
+                  bottom: isBottomBar ? bottomBarKeyboardOffset : null,
                   left: 0,
                   right: 0,
                   child: ClipRect(
@@ -319,7 +336,7 @@ mixin _BrowserViewMixin on
                 ),
               if (!hideChrome && _isFindInPageVisible)
                 Positioned(
-                  bottom: keyboardOpen ? 0.0 : effectiveBottomBarHeight + bottomInset,
+                  bottom: keyboardOpen ? keyboardInset : effectiveBottomBarHeight + bottomInset,
                   left: 0,
                   right: 0,
                   child: FindInPageBar(

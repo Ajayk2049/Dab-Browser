@@ -77,15 +77,13 @@ class GeckoBrowserHostBridge {
     } catch (_) {}
   }
 
-  static Future<void> setChromeMetrics(
-    double bottomInset, {
+  static Future<void> setChromeMetrics({
     required bool keyboardOpen,
     String toolbarPosition = 'bottom',
     int? surfaceColor,
   }) async {
     try {
       await _hostChannel?.invokeMethod('setChromeMetrics', {
-        'bottomInset': bottomInset,
         'keyboardOpen': keyboardOpen,
         'toolbarPosition': toolbarPosition,
         'surfaceColor': ?surfaceColor,
@@ -167,14 +165,12 @@ class GeckoBrowserController {
   Future<void> setRoutePaused(bool paused) async =>
       GeckoBrowserHostBridge.setRoutePaused(paused);
 
-  Future<void> setChromeMetrics(
-    double bottomInset, {
+  Future<void> setChromeMetrics({
     required bool keyboardOpen,
     String toolbarPosition = 'bottom',
     int? surfaceColor,
   }) async =>
       GeckoBrowserHostBridge.setChromeMetrics(
-        bottomInset,
         keyboardOpen: keyboardOpen,
         toolbarPosition: toolbarPosition,
         surfaceColor: surfaceColor,

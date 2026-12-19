@@ -35,13 +35,29 @@ class PlatformViewRendering {
       return;
     }
     try {
-      _hcppSupported = await HybridAndroidViewController.checkIfSupported()
-          .timeout(const Duration(milliseconds: 150), onTimeout: () => false);
+      _hcppSupported = await _probeHcppSupport();
     } catch (_) {
       _hcppSupported = false;
     }
     if (kDebugMode) {
       debugPrint('[PlatformView] HCPP supported: $_hcppSupported');
     }
+  }
+
+  /// The very first startup frames are the busiest moment of the whole app,
+  /// so a single short-timeout probe can silently fall back to classic HC
+  /// on a device that actually supports HCPP. Retry once with a longer
+  /// budget before giving up; the channel call itself is cheap once it
+  /// completes, and a false negative here changes the compositing path for
+  /// the whole session.
+  static Future<bool> _probeHcppSupport() async {
+    for (final budgetMs in const [150, 400]) {
+      try {
+        final supported = await HybridAndroidViewController.checkIfSupported()
+            .timeout(Duration(milliseconds: budgetMs), onTimeout: () => false);
+        if (supported) return true;
+      } catch (_) {}
+    }
+    return false;
   }
 }

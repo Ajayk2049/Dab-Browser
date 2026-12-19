@@ -313,7 +313,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             child: child,
           );
         },
-        child: ColoredBox(
+        child: Material(
           color: targetBg,
           child: SafeArea(
             child: _buildThemeStep(

@@ -39,7 +39,6 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
   String _findQuery = '';
   double? _fullscreenAspect;
   String? _fullscreenOrientation;
-  double? _lastChromeMetricsInset;
   bool? _lastChromeMetricsKeyboardOpen;
   String? _lastChromeMetricsToolbarPosition;
   int? _lastChromeMetricsSurfaceColor;
@@ -116,25 +115,21 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
     _loadProgressNotifier.value = _activeTab.isLoading ? _activeTab.progress.clamp(0.05, 1.0) : null;
   }
 
-  /// Push the current system-navigation/keyboard metrics to every live
-  /// GeckoView so its page viewport matches the area between the app's bars.
+  /// Push the current keyboard/theme metrics to the active GeckoView host.
   void _syncChromeMetrics({bool force = false}) {
     if (!mounted) return;
     final mq = MediaQuery.of(context);
-    final inset = mq.padding.bottom;
     final keyboardOpen = mq.viewInsets.bottom > 0;
     final pos = ResponsiveLayout.isTablet(context)
         ? 'tablet'
         : AppearanceSettingsService.instance.toolbarPosition.name;
     final surfaceColor = Theme.of(context).colorScheme.surface.toARGB32();
     if (!force &&
-        _lastChromeMetricsInset == inset &&
         _lastChromeMetricsKeyboardOpen == keyboardOpen &&
         _lastChromeMetricsToolbarPosition == pos &&
         _lastChromeMetricsSurfaceColor == surfaceColor) {
       return;
     }
-    _lastChromeMetricsInset = inset;
     _lastChromeMetricsKeyboardOpen = keyboardOpen;
     _lastChromeMetricsToolbarPosition = pos;
     _lastChromeMetricsSurfaceColor = surfaceColor;
@@ -142,7 +137,6 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
     if (!_activeTab.isHome && !_activeTab.isInternalPage) {
       unawaited(
         _activeTab.controller.setChromeMetrics(
-          0.0,
           keyboardOpen: keyboardOpen,
           toolbarPosition: pos,
           surfaceColor: surfaceColor,

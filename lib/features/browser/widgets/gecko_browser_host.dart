@@ -59,8 +59,8 @@ class _GeckoBrowserHostViewState extends State<GeckoBrowserHostView> {
     final creationParams = {
       'tabId': widget.activeTabId,
       'isAppForeground': _readAppForeground(),
-      'bottomInset': 0.0,
       'keyboardOpen': mediaQuery.viewInsets.bottom > 0,
+      'useHcpp': PlatformViewRendering.useHcpp,
       'toolbarPosition': mediaQuery.size.shortestSide >= 600
           ? 'tablet'
           : AppearanceSettingsService.instance.toolbarPosition.name,

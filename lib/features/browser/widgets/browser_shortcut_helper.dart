@@ -84,17 +84,22 @@ class BrowserShortcutHelper {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: false,
       backgroundColor: Colors.transparent,
       sheetAnimationStyle: PlatformViewRendering.overlayAnimationStyle,
-      builder: (sCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => BrowserTabsSheet(
-          normalTabs: normalTabs,
-          privateTabs: privateTabs,
-          initialSegment: initialSegment,
-          onSelect: (id, isPrivate) { onSelect(id, isPrivate); Navigator.of(sCtx).pop(); },
-          onClose: (id, isPrivate) { onClose(id, isPrivate); setSheetState(() {}); },
-          onNewTab: (isPrivate) { onNewTab(isPrivate); Navigator.of(sCtx).pop(); },
-          onCloseAll: onCloseAll,
+      builder: (sCtx) => MediaQuery.removeViewInsets(
+        context: sCtx,
+        removeBottom: true,
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) => BrowserTabsSheet(
+            normalTabs: normalTabs,
+            privateTabs: privateTabs,
+            initialSegment: initialSegment,
+            onSelect: (id, isPrivate) { onSelect(id, isPrivate); Navigator.of(sCtx).pop(); },
+            onClose: (id, isPrivate) { onClose(id, isPrivate); setSheetState(() {}); },
+            onNewTab: (isPrivate) { onNewTab(isPrivate); Navigator.of(sCtx).pop(); },
+            onCloseAll: onCloseAll,
+          ),
         ),
       ),
     );

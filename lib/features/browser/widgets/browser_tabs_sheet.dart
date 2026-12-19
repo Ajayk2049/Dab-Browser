@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../theme/tokens/app_typography.dart';
 import '../../../theme/widgets/bouncy_motion.dart';
@@ -122,97 +123,108 @@ class _BrowserTabsSheetState extends State<BrowserTabsSheet> {
     final bg = dark || isPriv ? const Color(0xFF131620) : const Color(0xFFFFFFFF);
     final border = dark || isPriv ? const Color(0xFF1E2433) : const Color(0xFFE2E8F0);
     final handle = dark || isPriv ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
-    // Keep one stable sheet height for empty, normal and private segments.
+    // Keep one stable compact sheet height for empty, normal and private segments.
     // Extra tabs scroll inside the fixed viewport instead of growing the sheet.
     final sheetHeight = math.min(MediaQuery.sizeOf(context).height * 0.75, 420.0);
+    final isDarkSheet = dark || isPriv;
 
-    return SizedBox(
-      height: sheetHeight,
-      child: Container(
-        decoration: BoxDecoration(
-          color: bg,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        systemNavigationBarColor: bg,
+        systemNavigationBarIconBrightness: isDarkSheet ? Brightness.light : Brightness.dark,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: SizedBox(
+        height: sheetHeight,
+        child: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(top: BorderSide(color: border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(color: handle, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _SegControl(
-                      dark: dark || isPriv,
-                      normalCount: _normalTabs.length,
-                      privateCount: _privateTabs.length,
-                      seg: _seg,
-                      onSeg: (i) => setState(() => _seg = i),
-                    ),
-                    if (currentTabs.isNotEmpty)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TabSheetNewTabBtn(dark: dark || isPriv, onTap: () => widget.onNewTab(isPriv)),
-                          const SizedBox(width: 6),
-                          _buildMoreMenu(isPriv, dark || isPriv),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Flexible(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: Offset(isPriv ? 0.06 : -0.06, 0),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: bg,
+              border: Border(top: BorderSide(color: border)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(color: handle, borderRadius: BorderRadius.circular(2)),
                     ),
                   ),
-                  child: currentTabs.isEmpty
-                      ? KeyedSubtree(
-                          key: ValueKey('tabs_empty_$isPriv'),
-                          child: _buildEmptyState(isPriv, dark || isPriv),
-                        )
-                      : StaggeredPopInScope(
-                          key: ValueKey('tabs_list_$isPriv'),
-                          overGeckoView: true,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                            itemCount: currentTabs.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 10),
-                            itemBuilder: (_, i) => StaggeredPopInItem(
-                              index: i,
-                              child: TabItemTile(
-                                tab: currentTabs[i],
-                                dark: dark || isPriv,
-                                onSelect: () => widget.onSelect(currentTabs[i].id, isPriv),
-                                onClose: () => _handleClose(currentTabs[i].id, isPriv),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _SegControl(
+                          dark: isDarkSheet,
+                          normalCount: _normalTabs.length,
+                          privateCount: _privateTabs.length,
+                          seg: _seg,
+                          onSeg: (i) => setState(() => _seg = i),
+                        ),
+                        if (currentTabs.isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TabSheetNewTabBtn(dark: isDarkSheet, onTap: () => widget.onNewTab(isPriv)),
+                              const SizedBox(width: 6),
+                              _buildMoreMenu(isPriv, isDarkSheet),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Flexible(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: Offset(isPriv ? 0.06 : -0.06, 0),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: currentTabs.isEmpty
+                          ? KeyedSubtree(
+                              key: ValueKey('tabs_empty_$isPriv'),
+                              child: _buildEmptyState(isPriv, isDarkSheet),
+                            )
+                          : StaggeredPopInScope(
+                              key: ValueKey('tabs_list_$isPriv'),
+                              overGeckoView: true,
+                              child: ListView.separated(
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                                itemCount: currentTabs.length,
+                                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                                itemBuilder: (_, i) => StaggeredPopInItem(
+                                  index: i,
+                                  child: TabItemTile(
+                                    tab: currentTabs[i],
+                                    dark: isDarkSheet,
+                                    onSelect: () => widget.onSelect(currentTabs[i].id, isPriv),
+                                    onClose: () => _handleClose(currentTabs[i].id, isPriv),
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

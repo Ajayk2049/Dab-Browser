@@ -1,5 +1,8 @@
 package com.dab.browser
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -11,6 +14,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import io.flutter.plugin.common.BinaryMessenger
@@ -121,13 +125,29 @@ class GeckoPlatformView(
     private var surfaceColorInt: Int = (creationParams?.get("surfaceColor") as? Number)?.toInt() ?: android.graphics.Color.TRANSPARENT
     private var topBarOffsetPx: Float = 0f
     private var bottomBarHeightPx: Int = (64f * context.resources.displayMetrics.density + 0.5f).toInt()
-    private var bottomInsetDp: Float = 0f
-    private var bottomInsetPx: Int = 0
+    private var lastDynamicToolbarMaxHeight: Int = -1
+    private var lastVerticalClipping: Int = Int.MIN_VALUE
+    private var chromeVisibleFraction: Float = 1f
+    private var chromeAnimator: ValueAnimator? = null
+    private val useHcpp: Boolean = creationParams?.get("useHcpp") as? Boolean ?: true
     private var lastDensityDpi: Int = context.applicationContext.resources.configuration.densityDpi
     private var lastSmallestWidthDp: Int = context.applicationContext.resources.configuration.smallestScreenWidthDp
     private var keyboardOpen: Boolean = false
-    private var lastDynamicToolbarMaxHeight: Int = -1
     private val refreshTimeout = Runnable { pullToRefresh.isRefreshing = false }
+
+    /**
+     * One fresh compositor frame after the IME animation settles. The Gecko
+     * surface no longer resizes with the keyboard (the Flutter overlay chrome
+     * owns the IME inset), but the compositor can still hold a stale
+     * mid-animation buffer; this repaint clears it (Flutter #191094 class).
+     */
+    private val imeSettleRepaint = Runnable {
+        val active = attachedSession ?: return@Runnable
+        if (isAppForeground && active.session.isOpen) {
+            geckoView.invalidate()
+            geckoView.requestLayout()
+        }
+    }
 
     private var isAppForeground: Boolean = creationParams?.get("isAppForeground") as? Boolean ?: true
     @Volatile private var surfaceDestroyedSinceResume: Boolean = false
@@ -138,11 +158,10 @@ class GeckoPlatformView(
     init {
         GeckoSessionManager.registerHostView(this)
         channel.setMethodCallHandler(this)
-        bottomInsetDp = (creationParams?.get("bottomInset") as? Number)?.toFloat() ?: 0f
         refreshDensityMetrics()
         setupPullToRefresh(creationParams)
         keyboardOpen = creationParams?.get("keyboardOpen") as? Boolean ?: false
-        applyDynamicToolbarMetrics()
+        applyDynamicToolbarMetrics(force = true)
 
         geckoView.autofillEnabled = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -240,7 +259,7 @@ class GeckoPlatformView(
 
         isContentFullScreen = next.isContentFullScreen
         finishPullToRefresh()
-        applyDynamicToolbarMetrics()
+        applyDynamicToolbarMetrics(force = true)
         updateChromeTranslation(isChromeVisible, animate = false)
 
         lastEffectiveActive = false
@@ -418,8 +437,8 @@ class GeckoPlatformView(
         if (attachedSession === tabSession) {
             isContentFullScreen = fullScreen
             if (fullScreen) finishPullToRefresh()
+            applyDynamicToolbarMetrics(force = true)
             updateChromeTranslation(isChromeVisible, animate = false)
-            applyDynamicToolbarMetrics()
         }
     }
 
@@ -491,7 +510,7 @@ class GeckoPlatformView(
         lastSmallestWidthDp = currentSw
         runCatching { GeckoRuntimeProvider.get(geckoContext).configurationChanged(appCfg) }
         refreshDensityMetrics()
-        applyDynamicToolbarMetrics()
+        applyDynamicToolbarMetrics(force = true)
         updateChromeTranslation(isChromeVisible, animate = false)
         geckoView.requestLayout()
         geckoView.invalidate()
@@ -507,7 +526,8 @@ class GeckoPlatformView(
                 bottomBarHeightPx = 0
             }
             "tablet" -> {
-                topBarOffsetPx = 60f * density
+                // TabletTabStrip (40dp) + TabletNavigationBar (60dp)
+                topBarOffsetPx = 100f * density
                 bottomBarHeightPx = 0
             }
             else -> {
@@ -515,55 +535,104 @@ class GeckoPlatformView(
                 bottomBarHeightPx = (64f * density + 0.5f).toInt()
             }
         }
-        bottomInsetPx = (bottomInsetDp * density + 0.5f).toInt()
     }
 
-    private fun bottomChromeHeightPx(): Int =
-        if (keyboardOpen) 0 else bottomInsetPx
+    /**
+     * Reserve the hideable app-chrome height via Gecko's dynamic-toolbar API
+     * (same model as Firefox for Android / ClintGecko). Keeping this constant
+     * across keyboard toggles avoids ICB reflows while typing, and animating
+     * vertical clipping from 0 (chrome visible) to -maxHeight (chrome hidden)
+     * keeps site-fixed bottom bars flush above the app bar when shown and
+     * flush at the screen edge when hidden.
+     */
+    private fun dynamicChromeMaxHeightPx(): Int =
+        if (isContentFullScreen || BrowserMediaCoordinator.isInPipMode) {
+            0
+        } else {
+            topBarOffsetPx.toInt() + bottomBarHeightPx
+        }
 
-    private fun applyDynamicToolbarMetrics() {
-        val maxHeight = if (isContentFullScreen) 0 else topBarOffsetPx.toInt() + bottomChromeHeightPx()
-        if (maxHeight != lastDynamicToolbarMaxHeight) {
+    private fun applyDynamicToolbarMetrics(force: Boolean = false) {
+        val maxHeight = dynamicChromeMaxHeightPx()
+        if (force || maxHeight != lastDynamicToolbarMaxHeight) {
             lastDynamicToolbarMaxHeight = maxHeight
+            // GeckoView.Display.setDynamicToolbarMaxHeight resets clipping to 0.
+            lastVerticalClipping = 0
             geckoView.setDynamicToolbarMaxHeight(maxHeight)
         }
+        applyVerticalClipping(force = force)
+    }
+
+    private fun applyVerticalClipping(force: Boolean = false) {
+        val maxHeight = dynamicChromeMaxHeightPx()
+        val clipping = if (maxHeight <= 0) {
+            0
+        } else {
+            val hiddenFraction = (1f - chromeVisibleFraction).coerceIn(0f, 1f)
+            -kotlin.math.round(maxHeight * hiddenFraction).toInt()
+        }
+        if (force || clipping != lastVerticalClipping) {
+            lastVerticalClipping = clipping
+            geckoView.setVerticalClipping(clipping)
+        }
+    }
+
+    private fun applyChromeFraction(fraction: Float) {
+        chromeVisibleFraction = fraction.coerceIn(0f, 1f)
+        val targetY = if (isContentFullScreen || BrowserMediaCoordinator.isInPipMode) {
+            0f
+        } else {
+            topBarOffsetPx * chromeVisibleFraction
+        }
+        if (kotlin.math.abs(pullToRefresh.translationY - targetY) >= 0.5f) {
+            pullToRefresh.translationY = targetY
+        }
+        lastChromeTranslationY = targetY
         applyVerticalClipping()
     }
 
-    private fun applyVerticalClipping() {
-        if (isContentFullScreen || lastDynamicToolbarMaxHeight <= 0) {
-            geckoView.setVerticalClipping(0)
-            return
-        }
-        geckoView.setVerticalClipping(if (keyboardOpen) 0 else -bottomInsetPx)
-    }
-
     private fun updateChromeTranslation(visible: Boolean, animate: Boolean = true) {
-        val targetY = if (isContentFullScreen || BrowserMediaCoordinator.isInPipMode || !visible) 0f else topBarOffsetPx
-        if (!animate &&
-            lastChromeTranslationY == targetY &&
-            kotlin.math.abs(pullToRefresh.translationY - targetY) < 0.5f
-        ) {
-            applyVerticalClipping()
+        val targetFraction = if (isContentFullScreen || BrowserMediaCoordinator.isInPipMode || visible) 1f else 0f
+        val shouldAnimate = animate && useHcpp && !isContentFullScreen && !BrowserMediaCoordinator.isInPipMode
+        if (!shouldAnimate) {
+            chromeAnimator?.cancel()
+            chromeAnimator = null
+            applyChromeFraction(targetFraction)
             return
         }
-        lastChromeTranslationY = targetY
-        pullToRefresh.animate().cancel()
-        if (animate) {
-            pullToRefresh.animate()
-                .translationY(targetY)
-                .setDuration(200L)
-                .setInterpolator(android.view.animation.PathInterpolator(0.215f, 0.61f, 0.355f, 1.0f))
-                .setUpdateListener { applyVerticalClipping() }
-                .withEndAction {
-                    applyVerticalClipping()
-                    geckoView.requestLayout()
+        val activeAnim = chromeAnimator
+        if (kotlin.math.abs(chromeVisibleFraction - targetFraction) < 0.001f &&
+            (activeAnim == null || !activeAnim.isRunning)
+        ) {
+            applyChromeFraction(targetFraction)
+            return
+        }
+        activeAnim?.cancel()
+        val startFraction = chromeVisibleFraction
+        chromeAnimator = ValueAnimator.ofFloat(startFraction, targetFraction).apply {
+            duration = 200L
+            interpolator = PathInterpolator(0.215f, 0.61f, 0.355f, 1.0f)
+            addUpdateListener { anim ->
+                applyChromeFraction(anim.animatedValue as Float)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
                 }
-                .start()
-        } else {
-            pullToRefresh.translationY = targetY
-            applyVerticalClipping()
-            geckoView.requestLayout()
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!cancelled) {
+                        applyChromeFraction(targetFraction)
+                        geckoView.requestLayout()
+                    }
+                    if (chromeAnimator === animation) {
+                        chromeAnimator = null
+                    }
+                }
+            })
+            start()
         }
     }
 
@@ -612,6 +681,7 @@ class GeckoPlatformView(
         applyMediaPreferences()
         pullToRefresh.isEnabled = !inPip
         if (inPip) finishPullToRefresh()
+        applyDynamicToolbarMetrics(force = true)
         updateChromeTranslation(isChromeVisible, animate = false)
         val active = attachedSession ?: return
         if (!active.session.isOpen) return
@@ -665,7 +735,7 @@ class GeckoPlatformView(
             if (isContentFullScreen) {
                 isContentFullScreen = false
                 active.isContentFullScreen = false
-                applyDynamicToolbarMetrics()
+                applyDynamicToolbarMetrics(force = true)
                 active.session.exitFullScreen()
             }
             active.session.setActive(false)
@@ -707,16 +777,27 @@ class GeckoPlatformView(
                 result.success(true)
             }
             "setChromeMetrics" -> {
-                bottomInsetDp = (call.argument<Number>("bottomInset")?.toFloat() ?: 0f)
                 call.argument<String>("toolbarPosition")?.let { toolbarPosition = it }
                 (call.argument<Number>("surfaceColor") as? Number)?.let { color ->
                     surfaceColorInt = color.toInt()
                     rootContainer.setBackgroundColor(surfaceColorInt)
                     pullToRefresh.setBackgroundColor(surfaceColorInt)
-                    geckoView.coverUntilFirstPaint(surfaceColorInt)
+                    // coverUntilFirstPaint is intentionally NOT re-armed here:
+                    // its cover only clears on the compositor's next FirstPaint,
+                    // so arming it mid-session (every keyboard toggle ships
+                    // surfaceColor) left a stale opaque cover over a live
+                    // page. It stays reserved for session attach (attachTab)
+                    // and view init (setupPullToRefresh).
                 }
                 refreshDensityMetrics()
-                keyboardOpen = call.argument<Boolean>("keyboardOpen") ?: false
+                val keyboardNowOpen = call.argument<Boolean>("keyboardOpen") ?: false
+                if (keyboardNowOpen != keyboardOpen) {
+                    keyboardOpen = keyboardNowOpen
+                    if (!keyboardOpen) {
+                        geckoView.removeCallbacks(imeSettleRepaint)
+                        geckoView.postDelayed(imeSettleRepaint, 300L)
+                    }
+                }
                 applyDynamicToolbarMetrics()
                 updateChromeTranslation(isChromeVisible, animate = false)
                 geckoView.requestLayout()
@@ -731,6 +812,9 @@ class GeckoPlatformView(
         channel.setMethodCallHandler(null)
         BrowserMediaCoordinator.unregister(this)
         geckoView.removeCallbacks(refreshTimeout)
+        geckoView.removeCallbacks(imeSettleRepaint)
+        chromeAnimator?.cancel()
+        chromeAnimator = null
         pullToRefresh.setOnRefreshListener(null)
         detachCurrentSession()
     }
