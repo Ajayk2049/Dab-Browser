@@ -202,5 +202,46 @@ void main() {
       await tester.tap(find.text('Share'));
       expect(shareTaps, 1);
     });
+
+    testWidgets('keeps Share and Delete aligned and inside bounds on narrow screens when completed', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Widget buildBar({required bool completed}) => MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                bottomSheet: DownloadDetailComponents.buildBottomActionBar(
+                  context: context,
+                  scaffoldBg: Colors.white,
+                  borderColor: Colors.grey,
+                  fgColor: Colors.black,
+                  isDark: false,
+                  isDownloading: !completed,
+                  isCompleted: completed,
+                  onTogglePlayPause: () {},
+                  onShare: () {},
+                  onDelete: () {},
+                ),
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(buildBar(completed: false));
+      final shareCenterBefore = tester.getCenter(find.text('Share')).dx;
+      final deleteCenterBefore = tester.getCenter(find.text('Delete')).dx;
+
+      await tester.pumpWidget(buildBar(completed: true));
+      expect(find.text('Redownload'), findsOneWidget);
+      final shareCenterAfter = tester.getCenter(find.text('Share')).dx;
+      final deleteCenterAfter = tester.getCenter(find.text('Delete')).dx;
+      final deleteRight = tester.getTopRight(find.text('Delete')).dx;
+
+      expect(shareCenterAfter, closeTo(shareCenterBefore, 0.5));
+      expect(deleteCenterAfter, closeTo(deleteCenterBefore, 0.5));
+      expect(deleteRight, lessThan(360 - 16));
+      expect(tester.takeException(), isNull);
+    });
   });
 }

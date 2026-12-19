@@ -20,6 +20,7 @@ class DownloadService : Service() {
 
     companion object {
         const val CHANNEL_ID = "downloads_channel"; const val NOTIFICATION_ID = 1001
+        const val UPDATE_NOTIFICATION_ID = 1002
         const val ACTION_ENSURE_FOREGROUND = "com.dab.browser.ENSURE_FOREGROUND"
         val allTasks = ConcurrentHashMap<String, DownloadTask>(); val activeEngines = ConcurrentHashMap<String, DownloadEngine>()
         val activeTorrentEngines = ConcurrentHashMap<String, TorrentEngine>(); val taskQueue = ConcurrentLinkedQueue<String>()
@@ -432,13 +433,91 @@ class DownloadService : Service() {
         }
     }
 
+    @Volatile private var isUpdateNotificationActive = false
+    @Volatile private var foregroundNotificationId = NOTIFICATION_ID
+
     private fun checkAutoStop() {
         val hasActive = activeEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
             activeTorrentEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
             activeDirectStreamTasks.isNotEmpty()
-        if (!hasActive && taskQueue.isEmpty() && isForegroundActive) {
-            releaseWakeLock(); stopForeground(STOP_FOREGROUND_REMOVE); notificationManager.cancel(NOTIFICATION_ID); isForegroundActive = false
+        if (!hasActive && taskQueue.isEmpty() && !isUpdateNotificationActive && isForegroundActive) {
+            releaseWakeLock()
+            val stopMode = if (foregroundNotificationId == UPDATE_NOTIFICATION_ID) {
+                STOP_FOREGROUND_DETACH
+            } else {
+                STOP_FOREGROUND_REMOVE
+            }
+            stopForeground(stopMode)
+            notificationManager.cancel(NOTIFICATION_ID)
+            isForegroundActive = false
+            foregroundNotificationId = NOTIFICATION_ID
         }
+    }
+
+    fun showUpdateNotification(title: String, text: String, max: Int, progress: Int, ongoing: Boolean) {
+        try {
+            createNotificationChannel()
+            val n = buildUpdateNotification(title, text, max, progress, ongoing)
+            if (ongoing) {
+                isUpdateNotificationActive = true
+                acquireWakeLock()
+                if (!isForegroundActive) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(UPDATE_NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                    } else {
+                        startForeground(UPDATE_NOTIFICATION_ID, n)
+                    }
+                    foregroundNotificationId = UPDATE_NOTIFICATION_ID
+                    isForegroundActive = true
+                } else {
+                    notificationManager.notify(UPDATE_NOTIFICATION_ID, n)
+                }
+            } else {
+                isUpdateNotificationActive = false
+                notificationManager.notify(UPDATE_NOTIFICATION_ID, n)
+                checkAutoStop()
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun clearUpdateNotification() {
+        try {
+            isUpdateNotificationActive = false
+            if (foregroundNotificationId == UPDATE_NOTIFICATION_ID) {
+                foregroundNotificationId = NOTIFICATION_ID
+            }
+            notificationManager.cancel(UPDATE_NOTIFICATION_ID)
+            checkAutoStop()
+        } catch (_: Exception) {}
+    }
+
+    private fun buildUpdateNotification(
+        title: String,
+        text: String,
+        max: Int,
+        progress: Int,
+        ongoing: Boolean,
+    ): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = android.app.PendingIntent.getActivity(
+            this,
+            UPDATE_NOTIFICATION_ID,
+            launchIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_save)
+            .setContentIntent(pi)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
+            .setProgress(max, progress, ongoing && max <= 0)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
     }
 
     /** Called by direct stream tasks (blob/data/MEGA) to keep the foreground notification fresh. */

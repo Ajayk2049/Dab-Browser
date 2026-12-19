@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "DAB Media Sniffer",
   "description": "Captures media stream and downloadable file URLs observed by the browser.",
-  "version": "2.10",
+  "version": "2.11",
   "browser_specific_settings": {
     "gecko": {
       "id": "media-sniffer@dab.browser",

@@ -596,22 +596,25 @@ class _AddDownloadDialogState extends State<AddDownloadDialog> {
   Widget build(BuildContext context) {
     final palette = DossierPalette.of(context);
     final media = MediaQuery.of(context);
-    final maxHeight = (media.size.height * 0.92 - media.viewInsets.bottom)
-        .clamp(260.0, media.size.height * 0.92);
+    final keyboardInset = media.viewInsets.bottom;
+    // Measure usable height above the keyboard without double-subtracting it
+    // (the outer Padding lifts the entire sheet above the IME).
+    final availableHeight = (media.size.height - keyboardInset - media.padding.top)
+        .clamp(220.0, media.size.height * 0.92);
 
-    return Container(
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.sizeOf(context).shortestSide >= 600 ? 560 : double.infinity,
-        maxHeight: maxHeight,
-      ),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: palette.bg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(top: BorderSide(color: palette.border)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: Container(
+        constraints: BoxConstraints(
+          maxWidth: media.size.shortestSide >= 600 ? 560 : double.infinity,
+          maxHeight: availableHeight,
+        ),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: palette.bg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: palette.border)),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -766,7 +769,11 @@ class _AddDownloadDialogState extends State<AddDownloadDialog> {
                 ),
               ),
             ),
-            SafeArea(top: false, child: _buildActions(palette)),
+            SafeArea(
+              top: false,
+              bottom: keyboardInset == 0,
+              child: _buildActions(palette),
+            ),
           ],
         ),
       ),

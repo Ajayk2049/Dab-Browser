@@ -2,7 +2,7 @@ name: browser
 description: "Dab Browser - A GeckoView-based Android browser with a built-in multi-threaded download manager."
 publish_to: 'none'
 
-version: 2.4.0+13
+version: 2.5.1+15
 
 environment:
   sdk: ^3.12.0

@@ -163,35 +163,41 @@ class DownloadDetailComponents {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Container(
         height: 56,
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF131722) : Colors.white,
           borderRadius: BorderRadius.circular(16.0),
           border: Border.all(color: borderColor),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _buildActionItem(
-              icon: isCompleted
-                  ? Icons.refresh
-                  : (isQueued ? Icons.hourglass_empty : (isDownloading ? Icons.pause : Icons.play_arrow)),
-              label: isCompleted ? 'Redownload' : (canPause ? 'Pause' : 'Resume'),
-              color: fgColor,
-              onTap: onTogglePlayPause,
+            Expanded(
+              child: _buildActionItem(
+                icon: isCompleted
+                    ? Icons.refresh
+                    : (isQueued ? Icons.hourglass_empty : (isDownloading ? Icons.pause : Icons.play_arrow)),
+                label: isCompleted ? 'Redownload' : (canPause ? 'Pause' : 'Resume'),
+                color: fgColor,
+                onTap: onTogglePlayPause,
+              ),
             ),
             Container(width: 1, height: 28, color: borderColor),
-            _buildActionItem(
-              icon: Icons.share,
-              label: 'Share',
-              color: isCompleted ? fgColor : fgColor.withValues(alpha: 0.35),
-              onTap: isCompleted ? onShare : null,
+            Expanded(
+              child: _buildActionItem(
+                icon: Icons.share,
+                label: 'Share',
+                color: isCompleted ? fgColor : fgColor.withValues(alpha: 0.35),
+                onTap: isCompleted ? onShare : null,
+              ),
             ),
             Container(width: 1, height: 28, color: borderColor),
-            _buildActionItem(
-              icon: Icons.delete_outline,
-              label: 'Delete',
-              color: const Color(0xFFEF4444),
-              onTap: onDelete,
+            Expanded(
+              child: _buildActionItem(
+                icon: Icons.delete_outline,
+                label: 'Delete',
+                color: const Color(0xFFEF4444),
+                onTap: onDelete,
+              ),
             ),
           ],
         ),
@@ -203,14 +209,28 @@ class DownloadDetailComponents {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: 6),
-            Text(label, style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: color)),
-          ],
+      child: SizedBox(
+        height: double.infinity,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18, color: color),
+                  const SizedBox(width: 5),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: color),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

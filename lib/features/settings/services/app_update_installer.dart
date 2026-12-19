@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'update_cache.dart';
 
@@ -64,15 +66,46 @@ enum AppUpdateInstallStatus {
   }
 }
 
-/// Handles ABI-matched APK selection, download to cacheDir, SHA-256 verification,
-/// and launching Android's package installer via MethodChannel.
-class AppUpdateInstaller {
+/// Handles ABI-matched APK selection, background download to cacheDir with
+/// foreground notification progress, SHA-256 verification, and launching
+/// Android's package installer via MethodChannel.
+class AppUpdateInstaller extends ChangeNotifier {
   AppUpdateInstaller._();
 
   static final AppUpdateInstaller instance = AppUpdateInstaller._();
   static const MethodChannel _channel = MethodChannel('com.dab/downloader');
 
   static const List<String> _knownAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'];
+
+  CancelToken? _activeCancelToken;
+  String? _activeDownloadUrl;
+  bool _isDownloading = false;
+  int _receivedBytes = 0;
+  int _totalBytes = 0;
+  String? _downloadedPath;
+  String? _lastError;
+  DateTime _lastNotifyAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _lastNotifyPercent = -1;
+
+  bool get isDownloading => _isDownloading;
+  String? get activeDownloadUrl => _activeDownloadUrl;
+  int get receivedBytes => _receivedBytes;
+  int get totalBytes => _totalBytes;
+  String? get downloadedPath => _downloadedPath;
+  String? get lastError => _lastError;
+
+  bool isDownloadingAsset(AppReleaseAsset? asset) =>
+      _isDownloading && asset != null && _activeDownloadUrl == asset.downloadUrl;
+
+  void clearError() {
+    if (_lastError == null) return;
+    _lastError = null;
+    notifyListeners();
+  }
+
+  void cancelDownload() {
+    _activeCancelToken?.cancel();
+  }
 
   /// Selects the best APK asset matching [supportedAbis], falling back to a universal APK.
   static AppReleaseAsset? selectBestAsset(
@@ -195,9 +228,146 @@ class AppUpdateInstaller {
         'filePath': filePath,
         'sha256': expectedSha256,
       });
-      return AppUpdateInstallStatus.fromNativeCode(code);
+      final status = AppUpdateInstallStatus.fromNativeCode(code);
+      if (status == AppUpdateInstallStatus.launched) {
+        unawaited(clearUpdateNotification());
+      }
+      return status;
     } catch (_) {
       return AppUpdateInstallStatus.installError;
     }
+  }
+
+  /// Starts (or joins) a persistent background APK download that survives
+  /// leaving the Update screen or minimizing the app, with live Android
+  /// notification bar progress.
+  Future<String?> startBackgroundDownload(
+    AppReleaseAsset asset, {
+    String? versionLabel,
+  }) async {
+    if (_isDownloading && _activeDownloadUrl == asset.downloadUrl) {
+      return null;
+    }
+    if (_isDownloading) {
+      _activeCancelToken?.cancel();
+    }
+
+    final token = CancelToken();
+    _activeCancelToken = token;
+    _activeDownloadUrl = asset.downloadUrl;
+    _isDownloading = true;
+    _receivedBytes = 0;
+    _totalBytes = asset.sizeBytes;
+    _downloadedPath = null;
+    _lastError = null;
+    _lastNotifyPercent = -1;
+    _lastNotifyAt = DateTime.fromMillisecondsSinceEpoch(0);
+    notifyListeners();
+
+    final title = (versionLabel != null && versionLabel.isNotEmpty)
+        ? 'Updating to $versionLabel'
+        : 'Updating Dab Browser';
+    unawaited(_showUpdateNotification(
+      title: title,
+      text: 'Starting download…',
+      max: asset.sizeBytes > 0 ? 100 : 0,
+      progress: 0,
+      ongoing: true,
+    ));
+
+    final path = await downloadApk(
+      asset,
+      cancelToken: token,
+      onProgress: (r, t) {
+        if (_activeCancelToken != token) return;
+        _receivedBytes = r;
+        _totalBytes = t;
+        notifyListeners();
+        _maybePostProgressNotification(title: title, received: r, total: t);
+      },
+    );
+
+    if (_activeCancelToken != token) return path;
+
+    _isDownloading = false;
+    _activeCancelToken = null;
+    if (token.isCancelled) {
+      _lastError = null;
+      _activeDownloadUrl = null;
+      unawaited(clearUpdateNotification());
+      notifyListeners();
+      return null;
+    }
+
+    if (path == null) {
+      _lastError = 'Download failed. Check your connection and try again.';
+      unawaited(clearUpdateNotification());
+      notifyListeners();
+      return null;
+    }
+
+    _downloadedPath = path;
+    _receivedBytes = _totalBytes > 0 ? _totalBytes : _receivedBytes;
+    unawaited(_showUpdateNotification(
+      title: 'Update ready to install',
+      text: (versionLabel != null && versionLabel.isNotEmpty)
+          ? 'Tap to install $versionLabel'
+          : 'Tap to return to Dab Browser and install',
+      max: 0,
+      progress: 0,
+      ongoing: false,
+    ));
+    notifyListeners();
+    return path;
+  }
+
+  void _maybePostProgressNotification({
+    required String title,
+    required int received,
+    required int total,
+  }) {
+    final now = DateTime.now();
+    final pct = total > 0 ? ((received * 100) / total).floor().clamp(0, 100) : -1;
+    final elapsedMs = now.difference(_lastNotifyAt).inMilliseconds;
+    if (pct == _lastNotifyPercent && elapsedMs < 500) return;
+    if (elapsedMs < 300 && pct < 100) return;
+    _lastNotifyAt = now;
+    _lastNotifyPercent = pct;
+
+    final recMb = (received / (1024 * 1024)).toStringAsFixed(1);
+    final text = total > 0
+        ? '$pct% • $recMb / ${(total / (1024 * 1024)).toStringAsFixed(1)} MB'
+        : '$recMb MB downloaded';
+    unawaited(_showUpdateNotification(
+      title: title,
+      text: text,
+      max: total > 0 ? 100 : 0,
+      progress: pct > 0 ? pct : 0,
+      ongoing: true,
+    ));
+  }
+
+  Future<void> _showUpdateNotification({
+    required String title,
+    required String text,
+    required int max,
+    required int progress,
+    required bool ongoing,
+  }) async {
+    try {
+      await _channel.invokeMethod('updateAppUpdateNotification', {
+        'title': title,
+        'text': text,
+        'max': max,
+        'progress': progress,
+        'ongoing': ongoing,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> clearUpdateNotification() async {
+    try {
+      await _channel.invokeMethod('clearAppUpdateNotification');
+    } catch (_) {}
   }
 }

@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../services/app_update_installer.dart';
 import '../services/app_version_service.dart';
+import '../services/browser_behavior_settings_service.dart';
 import '../widgets/app_update_screen_parts.dart';
 import '../widgets/app_update_sheet_parts.dart';
 import '../widgets/settings_app_bar.dart';
@@ -26,20 +26,23 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
   List<ReleaseChangelogEntry> _changelogs = const [];
   bool _loadingChangelogs = false;
   UpdateSheetPhase _phase = UpdateSheetPhase.ready;
-  CancelToken? _cancelToken;
   int _received = 0;
   int _total = 0;
   String? _downloadedPath;
   String? _errorMessage;
 
+  AppUpdateInstaller get _installer => AppUpdateInstaller.instance;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _installer.addListener(_syncFromInstaller);
     _info = widget.initialInfo;
     if (_info == null) {
       _fetchUpdateInfo();
     } else {
+      _syncFromInstaller();
       unawaited(_loadCachedApk());
       if (_info!.changelogs.isNotEmpty) {
         _changelogs = _info!.changelogs;
@@ -49,18 +52,44 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
     }
   }
 
+  void _syncFromInstaller() {
+    if (!mounted) return;
+    final asset = _info?.matchedAsset;
+    if (asset != null && _installer.isDownloadingAsset(asset)) {
+      setState(() {
+        _phase = UpdateSheetPhase.downloading;
+        _received = _installer.receivedBytes;
+        _total = _installer.totalBytes;
+        _errorMessage = null;
+      });
+    } else if (_phase == UpdateSheetPhase.downloading && !_installer.isDownloading) {
+      final path = _installer.downloadedPath;
+      if (path != null && _installer.activeDownloadUrl == asset?.downloadUrl) {
+        _downloadedPath = path;
+        unawaited(_installDownloaded(path));
+      } else if (_installer.lastError != null) {
+        setState(() {
+          _phase = UpdateSheetPhase.error;
+          _errorMessage = _installer.lastError;
+        });
+      } else {
+        setState(() => _phase = UpdateSheetPhase.ready);
+      }
+    }
+  }
+
   Future<void> _loadCachedApk() async {
     final asset = _info?.matchedAsset;
     if (asset == null) return;
-    final path = await AppUpdateInstaller.instance.cachedApkPath(asset);
+    final path = await _installer.cachedApkPath(asset);
     if (!mounted || path == null) return;
     setState(() => _downloadedPath = path);
   }
 
   @override
   void dispose() {
+    _installer.removeListener(_syncFromInstaller);
     WidgetsBinding.instance.removeObserver(this);
-    _cancelToken?.cancel();
     super.dispose();
   }
 
@@ -80,6 +109,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
       _loadingInfo = false;
       if (loaded.changelogs.isNotEmpty) _changelogs = loaded.changelogs;
     });
+    _syncFromInstaller();
     unawaited(_loadCachedApk());
     if (_changelogs.isEmpty) unawaited(_fetchChangelogs());
   }
@@ -116,7 +146,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
 
     // Reuse a completed APK for this release (for example after the user
     // cancelled Android's installer or previously granted install permission).
-    final cachedPath = _downloadedPath ?? await AppUpdateInstaller.instance.cachedApkPath(asset);
+    final cachedPath = _downloadedPath ?? await _installer.cachedApkPath(asset);
     if (!mounted) return;
     if (cachedPath != null) {
       _downloadedPath = cachedPath;
@@ -124,38 +154,25 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
       return;
     }
 
-    _cancelToken = CancelToken();
+    if (_installer.isDownloadingAsset(asset)) {
+      _syncFromInstaller();
+      return;
+    }
+
+    if (!BrowserBehaviorSettingsService.instance.notificationsGranted) {
+      unawaited(BrowserBehaviorSettingsService.instance.requestNotificationPermission());
+    }
+
     setState(() {
       _phase = UpdateSheetPhase.downloading;
       _received = 0;
       _total = asset.sizeBytes;
       _errorMessage = null;
     });
-    final path = await AppUpdateInstaller.instance.downloadApk(
+    await _installer.startBackgroundDownload(
       asset,
-      cancelToken: _cancelToken,
-      onProgress: (r, t) {
-        if (!mounted || _phase != UpdateSheetPhase.downloading) return;
-        setState(() {
-          _received = r;
-          _total = t;
-        });
-      },
+      versionLabel: _info?.shortLatestLabel,
     );
-    if (!mounted) return;
-    if (_cancelToken?.isCancelled ?? false) {
-      setState(() => _phase = UpdateSheetPhase.ready);
-      return;
-    }
-    if (path == null) {
-      setState(() {
-        _phase = UpdateSheetPhase.error;
-        _errorMessage = 'Download failed. Check your connection and try again.';
-      });
-      return;
-    }
-    _downloadedPath = path;
-    await _installDownloaded(path);
   }
 
   Future<void> _installDownloaded(String path) async {
@@ -258,7 +275,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> with WidgetsBindingOb
                   textPrimary: textPrimary,
                   textSecondary: textSecondary,
                   onStartUpdate: _startDownloadAndInstall,
-                  onCancelDownload: () => _cancelToken?.cancel(),
+                  onCancelDownload: _installer.cancelDownload,
                   onOpenPermissionSettings: () => AppUpdateInstaller.instance.openInstallPermissionSettings(),
                   onOpenReleasePage: () => Navigator.of(context).pop(info.releasePageUrl),
                 ),

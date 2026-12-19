@@ -398,6 +398,32 @@ class MainActivity : FlutterActivity() {
                 }
                 "startForegroundDownload" -> { ensureDownloadServiceBound(); downloadService?.showCustomNotification("Downloading", "Starting download...", 100, 0); result.success(true) }
                 "stopForegroundDownload" -> { downloadService?.stopForegroundCustom(); result.success(true) }
+                "updateAppUpdateNotification" -> {
+                    ensureDownloadServiceBound()
+                    val title = call.argument<String>("title") ?: "Updating Dab Browser"
+                    val text = call.argument<String>("text") ?: ""
+                    val max = call.argument<Int>("max") ?: 100
+                    val progress = call.argument<Int>("progress") ?: 0
+                    val ongoing = call.argument<Boolean>("ongoing") ?: true
+                    val bound = downloadService
+                    if (bound != null) {
+                        bound.showUpdateNotification(title, text, max, progress, ongoing)
+                        result.success(true)
+                    } else {
+                        CoroutineScope(Dispatchers.Main).launch {
+                            for (i in 0 until 20) {
+                                if (downloadService != null) break
+                                delay(50)
+                            }
+                            downloadService?.showUpdateNotification(title, text, max, progress, ongoing)
+                            result.success(downloadService != null)
+                        }
+                    }
+                }
+                "clearAppUpdateNotification" -> {
+                    downloadService?.clearUpdateNotification()
+                    result.success(true)
+                }
                 "updateTaskUrls" -> {
                     val id = call.argument<String>("taskId") ?: ""; val newUrl = call.argument<String>("newUrl") ?: ""; val newAudio = call.argument<String>("newAudioUrl")
                     val ds = downloadService

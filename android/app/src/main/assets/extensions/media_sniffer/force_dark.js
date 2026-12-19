@@ -19,21 +19,25 @@
   const DARK_LUMINANCE_THRESHOLD = 0.35;
   const REINVERT_CLASS = "dab-fd-reinvert";
   const SVG_SCANNED_ATTR = "data-dab-fd-svg";
+  const COLOR_FIX_ATTR = "data-dab-fd-fix-color";
+  // Do NOT blindly re-invert [style*='background...:url('] elements here:
+  // menus, buttons and rows that combine a url() background with text would
+  // get double-inverted (dark text on a dark surface). markLeafBackground()
+  // handles text-free url() backgrounds safely instead.
   const MEDIA_QUERY =
-    "img, video, canvas, iframe, embed, object, input[type='image'], svg image, " +
-    "[style*='background-image'][style*='url('], [style*='background:'][style*='url('], ." +
+    "img, video, canvas, iframe, embed, object, input[type='image'], svg image, ." +
     REINVERT_CLASS;
   const RESET_QUERY =
-    "[style*='background-image'][style*='url('] img, [style*='background-image'][style*='url('] video, " +
-    "[style*='background-image'][style*='url('] canvas, " +
-    "[style*='background-image'][style*='url('] ." + REINVERT_CLASS + ", " +
-    "[style*='background:'][style*='url('] img, [style*='background:'][style*='url('] video, " +
-    "[style*='background:'][style*='url('] canvas, " +
-    "[style*='background:'][style*='url('] ." + REINVERT_CLASS + ", " +
     "." + REINVERT_CLASS + " img, ." + REINVERT_CLASS + " video, " +
     "." + REINVERT_CLASS + " canvas, ." + REINVERT_CLASS + " ." + REINVERT_CLASS + ", " +
     "svg." + REINVERT_CLASS + " image, iframe img, iframe video, iframe canvas, " +
-    "iframe [style*='background-image'][style*='url('], iframe ." + REINVERT_CLASS;
+    "iframe ." + REINVERT_CLASS;
+  const MENU_QUERY =
+    "[role='menu'], [role='listbox'], [role='combobox'], [role='dialog'], " +
+    "[role='menuitem'], [role='option'], " +
+    ".dropdown-menu, .context-menu, .contextmenu, .popover, .popup-menu, " +
+    "[class*='dropdown'], [class*='context-menu'], [class*='contextmenu']";
+  const LOW_CONTRAST_THRESHOLD = 0.18;
 
   let enabled = false;
   let observer = null;
@@ -64,13 +68,17 @@
 
   function parseRgbaLuminance(cssColor) {
     if (!cssColor) return null;
-    const m = cssColor.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    const value = String(cssColor).trim().toLowerCase();
+    if (!value || value === "transparent" || value === "none") return null;
+    const m = value.match(/rgba?\(([^)]+)\)/);
     if (!m) return null;
-    const r = parseFloat(m[1]) / 255;
-    const g = parseFloat(m[2]) / 255;
-    const b = parseFloat(m[3]) / 255;
-    const a = m[4] === undefined ? 1 : parseFloat(m[4]);
+    const parts = m[1].split(/[,\s/]+/).filter(Boolean).map(parseFloat);
+    if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return null;
+    const a = parts.length >= 4 ? parts[3] : 1;
     if (a < 0.25) return null; // transparent
+    const r = parts[0] / 255;
+    const g = parts[1] / 255;
+    const b = parts[2] / 255;
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
 
@@ -119,6 +127,9 @@
     document.querySelectorAll("[" + SVG_SCANNED_ATTR + "]").forEach((el) => {
       el.removeAttribute(SVG_SCANNED_ATTR);
     });
+    document.querySelectorAll("[" + COLOR_FIX_ATTR + "]").forEach((el) => {
+      el.removeAttribute(COLOR_FIX_ATTR);
+    });
   }
 
   function addMediaMark(el) {
@@ -132,11 +143,90 @@
     const parent = el.parentElement;
     if (!parent) return false;
     if (parent.closest("picture")) return true;
-    return !!parent.closest(
-      "." + REINVERT_CLASS + ", " +
-      "[style*='background-image'][style*='url('], " +
-      "[style*='background:'][style*='url(']"
-    );
+    return !!parent.closest("." + REINVERT_CLASS);
+  }
+
+  function hasDirectVisibleText(el) {
+    if (!el || !el.childNodes) return false;
+    for (let i = 0; i < el.childNodes.length; i++) {
+      const node = el.childNodes[i];
+      if (node.nodeType === 3 && node.nodeValue && node.nodeValue.trim().length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function getEffectiveElementBgLuminance(el) {
+    let cur = el;
+    let steps = 0;
+    while (cur && cur.nodeType === 1 && steps < 12) {
+      try {
+        const lum = parseRgbaLuminance(getComputedStyle(cur).backgroundColor);
+        if (lum !== null) return lum;
+      } catch (_) {}
+      cur = cur.parentElement;
+      steps++;
+    }
+    return 1.0; // Page root is forced to #ffffff before inversion
+  }
+
+  /**
+   * Rescues unreadable dropdown/menu/popover text (e.g. light-on-light or
+   * dark-on-dark caused by partial prefers-color-scheme: dark overrides or
+   * inherited colour mismatches) without touching already-readable elements.
+   */
+  function fixMenuTextContrast(root) {
+    if (!root || root.nodeType !== 1 || !enabled) return;
+    const candidates = [];
+    try {
+      if (root.matches && root.matches(MENU_QUERY)) candidates.push(root);
+      if (root.querySelectorAll) {
+        const found = root.querySelectorAll(MENU_QUERY);
+        const limit = Math.min(found.length, 120);
+        for (let i = 0; i < limit; i++) candidates.push(found[i]);
+      }
+    } catch (_) {
+      return;
+    }
+
+    for (let c = 0; c < candidates.length; c++) {
+      const container = candidates[c];
+      if (!container || container.closest("." + REINVERT_CLASS)) continue;
+      let nodes;
+      try {
+        const cs = getComputedStyle(container);
+        if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.25) {
+          continue;
+        }
+        nodes = [container];
+        const descendants = container.querySelectorAll("a, button, li, span, div, p, label");
+        const limit = Math.min(descendants.length, 250);
+        for (let i = 0; i < limit; i++) nodes.push(descendants[i]);
+      } catch (_) {
+        continue;
+      }
+
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (!el || !hasDirectVisibleText(el) || el.closest("." + REINVERT_CLASS)) continue;
+        try {
+          const prevFix = el.getAttribute(COLOR_FIX_ATTR);
+          if (prevFix) el.removeAttribute(COLOR_FIX_ATTR);
+          const cs = getComputedStyle(el);
+          if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.3) {
+            continue;
+          }
+          const fgLum = parseRgbaLuminance(cs.color);
+          const bgLum = getEffectiveElementBgLuminance(el);
+          if (fgLum === null || bgLum === null) continue;
+          if (Math.abs(fgLum - bgLum) < LOW_CONTRAST_THRESHOLD) {
+            // Pre-filter colour: light bg inverts dark, so use dark ink (#111111 -> #ededed).
+            el.setAttribute(COLOR_FIX_ATTR, bgLum >= 0.5 ? "light-bg" : "dark-bg");
+          }
+        } catch (_) {}
+      }
+    }
   }
 
   /**
@@ -200,6 +290,8 @@
       const el = nodes[i];
       if (el.children.length === 0) markLeafBackground(el);
     }
+
+    fixMenuTextContrast(root);
   }
 
   function stopMediaObserver() {
@@ -219,6 +311,20 @@
     mediaObserver = new MutationObserver((mutations) => {
       if (!enabled) return;
       for (const m of mutations) {
+        if (m.type === "attributes") {
+          const target = m.target;
+          if (!target || target.nodeType !== 1) continue;
+          let isMenu = false;
+          try {
+            isMenu = target.matches && target.matches(MENU_QUERY);
+          } catch (_) {}
+          if (!isMenu) continue;
+          if (!pendingMediaRoots) pendingMediaRoots = [];
+          if (pendingMediaRoots.length < 200 && !pendingMediaRoots.includes(target)) {
+            pendingMediaRoots.push(target);
+          }
+          continue;
+        }
         if (!m.addedNodes || m.addedNodes.length === 0) continue;
         for (const n of m.addedNodes) {
           if (n.nodeType !== 1) continue;
@@ -235,7 +341,12 @@
         for (const root of roots) markSubtree(root);
       }, 140);
     });
-    mediaObserver.observe(document.documentElement, { childList: true, subtree: true });
+    mediaObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style"],
+    });
   }
 
   function removeStyle() {
@@ -260,7 +371,9 @@
         "html { filter: invert(0.92) hue-rotate(180deg) !important; background-color: #ffffff !important; min-height: 100% !important; height: auto !important; }\n" +
         "body { min-height: 100% !important; }\n" +
         MEDIA_QUERY + " { filter: invert(1) hue-rotate(180deg) !important; }\n" +
-        RESET_QUERY + " { filter: none !important; }\n";
+        RESET_QUERY + " { filter: none !important; }\n" +
+        "[" + COLOR_FIX_ATTR + "='light-bg'] { color: #111111 !important; }\n" +
+        "[" + COLOR_FIX_ATTR + "='dark-bg'] { color: #f0f0f0 !important; }\n";
       (document.head || document.documentElement).appendChild(style);
       created = true;
     }
