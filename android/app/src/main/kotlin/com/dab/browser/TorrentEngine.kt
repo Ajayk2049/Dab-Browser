@@ -2,11 +2,16 @@ package com.dab.browser
 
 import android.content.Context
 import kotlinx.coroutines.*
+import org.libtorrent4j.AddTorrentParams
+import org.libtorrent4j.AlertListener
 import org.libtorrent4j.Priority
 import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.TorrentInfo
 import org.libtorrent4j.TorrentStatus
+import org.libtorrent4j.alerts.Alert
+import org.libtorrent4j.alerts.AlertType
+import org.libtorrent4j.alerts.SaveResumeDataAlert
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
 import java.net.URLDecoder
@@ -24,8 +29,40 @@ class TorrentEngine(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val isPaused = AtomicBoolean(false)
     private val isCanceled = AtomicBoolean(false)
+    private val handleLock = Any()
     private var torrentJob: Job? = null
-    private var handle: TorrentHandle? = null
+    @Volatile private var handle: TorrentHandle? = null
+    @Volatile private var cachedFileProgress: List<Map<String, Any>> = emptyList()
+    @Volatile private var lastResumeSaveMs: Long = 0L
+
+    private fun resumeFile(): File {
+        val dir = File(context.filesDir, "torrent_resume").apply { mkdirs() }
+        val safeId = task.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return File(dir, "$safeId.fastresume")
+    }
+
+    private fun deleteResumeFile() {
+        try {
+            val f = resumeFile()
+            if (f.exists()) f.delete()
+            val tmp = File("${f.absolutePath}.tmp")
+            if (tmp.exists()) tmp.delete()
+        } catch (_: Exception) {}
+    }
+
+    private fun writeResumeDataAtomic(params: AddTorrentParams) {
+        try {
+            val bytes = AddTorrentParams.writeResumeDataBuf(params)
+            if (bytes == null || bytes.isEmpty()) return
+            val target = resumeFile()
+            val tmp = File("${target.absolutePath}.tmp")
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) {
+                target.writeBytes(bytes)
+                tmp.delete()
+            }
+        } catch (_: Exception) {}
+    }
 
     data class MagnetInfo(
         val infoHash: String,
@@ -65,40 +102,77 @@ class TorrentEngine(
     }
 
     fun pause() {
-        isPaused.set(true); handle?.pause(); torrentJob?.cancel()
+        isPaused.set(true)
         commitActiveElapsed()
-        task.status = DownloadStatus.PAUSED; task.speedBytesPerSec = 0L; task.uploadSpeedBytesPerSec = 0L
+        task.status = DownloadStatus.PAUSED
+        task.speedBytesPerSec = 0L
+        task.uploadSpeedBytesPerSec = 0L
         onProgressUpdate(task)
+        // Wake the polling loop cleanly via a brief grace period before hard-canceling,
+        // so executeTorrentSession can flush resume data while its AlertListener is active.
+        val job = torrentJob
+        scope.launch {
+            delay(1800)
+            if (isPaused.get() && job?.isActive == true) {
+                job.cancel()
+            }
+            synchronized(handleLock) {
+                val h = handle ?: return@synchronized
+                TorrentSessionManager.withActiveSession {
+                    if (h.isValid) h.pause()
+                }
+            }
+        }
     }
 
     fun cancel() {
-        isCanceled.set(true); torrentJob?.cancel()
+        isCanceled.set(true)
+        torrentJob?.cancel()
         commitActiveElapsed()
-        val h = handle
-        if (h != null && h.isValid) {
-            try { TorrentSessionManager.session.remove(h) } catch (_: Exception) {}
-        }
-        task.status = DownloadStatus.CANCELED; task.speedBytesPerSec = 0L; task.uploadSpeedBytesPerSec = 0L
-        try {
-            val dest = File(task.destinationPath)
-            if (dest.exists()) dest.deleteRecursively()
-            val part = File("${task.destinationPath}.part")
-            if (part.exists()) part.delete()
-        } catch (_: Exception) {}
+        cachedFileProgress = emptyList()
+        task.status = DownloadStatus.CANCELED
+        task.speedBytesPerSec = 0L
+        task.uploadSpeedBytesPerSec = 0L
         onProgressUpdate(task)
+        scope.launch {
+            synchronized(handleLock) {
+                val h = handle
+                handle = null
+                if (h != null) {
+                    TorrentSessionManager.withActiveSession { session ->
+                        if (h.isValid) session.remove(h)
+                    }
+                }
+            }
+            deleteResumeFile()
+            try {
+                val dest = File(task.destinationPath)
+                if (dest.exists()) dest.deleteRecursively()
+                val part = File("${task.destinationPath}.part")
+                if (part.exists()) part.delete()
+            } catch (_: Exception) {}
+        }
     }
 
     fun setSpeedLimit(bytesPerSec: Long) {
-        val h = handle
-        if (h != null && h.isValid) {
-            try { h.setDownloadLimit(if (bytesPerSec > 0) bytesPerSec.toInt() else 0) } catch (_: Exception) {}
+        scope.launch {
+            synchronized(handleLock) {
+                val h = handle ?: return@synchronized
+                TorrentSessionManager.withActiveSession {
+                    if (h.isValid) h.setDownloadLimit(if (bytesPerSec > 0) bytesPerSec.toInt() else 0)
+                }
+            }
         }
     }
 
     fun setUploadLimit(bytesPerSec: Long) {
-        val h = handle
-        if (h != null && h.isValid) {
-            try { h.setUploadLimit(if (bytesPerSec > 0) bytesPerSec.toInt() else 0) } catch (_: Exception) {}
+        scope.launch {
+            synchronized(handleLock) {
+                val h = handle ?: return@synchronized
+                TorrentSessionManager.withActiveSession {
+                    if (h.isValid) h.setUploadLimit(if (bytesPerSec > 0) bytesPerSec.toInt() else 0)
+                }
+            }
         }
     }
 
@@ -159,112 +233,170 @@ class TorrentEngine(
         }
 
         var prioritiesApplied = false
-        var th = if (sha1 != null) session.find(sha1) else null
-        if (th == null || !th.isValid) {
-            if (resolvedTi != null) {
-                val priorities = if (selectedSet != null) {
-                    Array(resolvedTi.numFiles()) { idx -> if (selectedSet.contains(idx)) Priority.DEFAULT else Priority.IGNORE }
-                } else null
-                if (priorities != null) {
-                    session.download(resolvedTi, saveDir, null, priorities, null, torrent_flags_t())
-                    prioritiesApplied = true
+        val expectedHashHex = sha1?.toHex()?.lowercase()
+        val resumeListener = object : AlertListener {
+            override fun types(): IntArray = intArrayOf(AlertType.SAVE_RESUME_DATA.swig())
+            override fun alert(alert: Alert<*>) {
+                val srda = alert as? SaveResumeDataAlert ?: return
+                val hash = try { srda.handle().infoHash().toHex().lowercase() } catch (_: Exception) { return }
+                if (expectedHashHex != null && hash != expectedHashHex) return
+                writeResumeDataAtomic(srda.params())
+            }
+        }
+        TorrentSessionManager.withActiveSession { it.addListener(resumeListener) }
+        try {
+            var th = if (sha1 != null) session.find(sha1) else null
+            if (th == null || !th.isValid) {
+                val existingResume = resumeFile().takeIf { it.exists() && it.length() > 0L }
+                if (resolvedTi != null) {
+                    val priorities = if (selectedSet != null) {
+                        Array(resolvedTi.numFiles()) { idx -> if (selectedSet.contains(idx)) Priority.DEFAULT else Priority.IGNORE }
+                    } else null
+                    val startedWithResume = if (existingResume != null) {
+                        try {
+                            session.download(resolvedTi, saveDir, existingResume, priorities, null, torrent_flags_t())
+                            if (priorities != null) prioritiesApplied = true
+                            true
+                        } catch (_: Exception) {
+                            deleteResumeFile()
+                            false
+                        }
+                    } else false
+                    if (!startedWithResume) {
+                        if (priorities != null) {
+                            session.download(resolvedTi, saveDir, null, priorities, null, torrent_flags_t())
+                            prioritiesApplied = true
+                        } else {
+                            session.download(resolvedTi, saveDir)
+                        }
+                    }
+                } else if (task.url.startsWith("magnet:", true)) {
+                    session.download(task.url, saveDir, torrent_flags_t())
                 } else {
-                    session.download(resolvedTi, saveDir)
+                    throw Exception("Could not open torrent metadata")
                 }
-            } else if (task.url.startsWith("magnet:", true)) {
-                session.download(task.url, saveDir, torrent_flags_t())
-            } else {
-                throw Exception("Could not open torrent metadata")
+
+                for (i in 0 until 60) {
+                    if (isPaused.get() || isCanceled.get()) return@withContext
+                    delay(250)
+                    if (sha1 != null) th = session.find(sha1)
+                    if (th != null && th.isValid) break
+                }
             }
 
-            for (i in 0 until 60) {
-                if (isPaused.get() || isCanceled.get()) return@withContext
-                delay(250)
-                if (sha1 != null) th = session.find(sha1)
-                if (th != null && th.isValid) break
+            if (th == null || !th.isValid) throw Exception("Failed to start torrent session")
+            synchronized(handleLock) {
+                handle = th
             }
-        }
+            val dlLimit = if (task.speedLimitBytesPerSec > 0) task.speedLimitBytesPerSec else DownloadService.globalSpeedLimitBytesPerSec
+            val ulLimit = if (task.uploadLimitBytesPerSec > 0) task.uploadLimitBytesPerSec else DownloadService.globalUploadLimitBytesPerSec
+            TorrentSessionManager.withActiveSession {
+                if (!th.isValid) return@withActiveSession
+                if (dlLimit > 0) th.setDownloadLimit(dlLimit.toInt())
+                if (ulLimit > 0) th.setUploadLimit(ulLimit.toInt())
+                th.resume()
+            }
 
-        if (th == null || !th.isValid) throw Exception("Failed to start torrent session")
-        handle = th
-        val dlLimit = if (task.speedLimitBytesPerSec > 0) task.speedLimitBytesPerSec else DownloadService.globalSpeedLimitBytesPerSec
-        val ulLimit = if (task.uploadLimitBytesPerSec > 0) task.uploadLimitBytesPerSec else DownloadService.globalUploadLimitBytesPerSec
-        if (dlLimit > 0) {
-            try { th.setDownloadLimit(dlLimit.toInt()) } catch (_: Exception) {}
-        }
-        if (ulLimit > 0) {
-            try { th.setUploadLimit(ulLimit.toInt()) } catch (_: Exception) {}
-        }
-        th.resume()
+            task.status = DownloadStatus.DOWNLOADING
+            onProgressUpdate(task)
 
-        task.status = DownloadStatus.DOWNLOADING
-        onProgressUpdate(task)
+            var completed = false
+            while (!completed && !isPaused.get() && !isCanceled.get()) {
+                delay(1000)
+                if (isPaused.get() || isCanceled.get()) break
+                val isValid = TorrentSessionManager.withActiveSession { th.isValid } ?: false
+                if (!isValid) {
+                    if (!isPaused.get() && !isCanceled.get() && !completed) {
+                        commitActiveElapsed()
+                        task.status = DownloadStatus.FAILED
+                        task.errorMessage = "Torrent session was interrupted. Tap resume to retry."
+                        task.speedBytesPerSec = 0L
+                        task.uploadSpeedBytesPerSec = 0L
+                        onProgressUpdate(task)
+                    }
+                    break
+                }
+                val status = TorrentSessionManager.withActiveSession {
+                    if (th.isValid) th.status() else null
+                } ?: continue
 
-        var completed = false
-        while (!completed && !isPaused.get() && !isCanceled.get()) {
-            delay(1000)
-            if (!th.isValid) {
-                if (!isPaused.get() && !isCanceled.get() && !completed) {
+                task.seeders = status.numSeeds()
+                val peers = status.numPeers()
+                task.leechers = (peers - status.numSeeds()).coerceAtLeast(0)
+
+                val tf = TorrentSessionManager.withActiveSession {
+                    if (th.isValid) th.torrentFile() else null
+                }
+                if (tf != null) {
+                    if (!prioritiesApplied && selectedSet != null) {
+                        val p = Array(tf.numFiles()) { idx -> if (selectedSet.contains(idx)) Priority.DEFAULT else Priority.IGNORE }
+                        TorrentSessionManager.withActiveSession {
+                            if (th.isValid) th.prioritizeFiles(p)
+                        }
+                        prioritiesApplied = true
+                    }
+                    val wanted = status.totalWanted()
+                    if (selectedSet != null && wanted > 0) {
+                        task.totalBytes = wanted
+                    } else if (task.totalBytes <= 0) {
+                        task.totalBytes = wanted.takeIf { it > 0 } ?: tf.totalSize()
+                    }
+                    val realName = tf.name()
+                    if (realName.isNotEmpty() && destFile.name != realName) {
+                        task.destinationPath = File(saveDir, realName).absolutePath
+                    }
+                    cachedFileProgress = buildFileProgressSnapshot(th, tf, saveDir)
+                } else if (task.totalBytes <= 0) {
+                    val wanted = status.totalWanted()
+                    if (wanted > 0) task.totalBytes = wanted
+                }
+
+                val done = if (selectedSet != null) status.totalWantedDone() else status.totalDone()
+                task.downloadedBytes = done
+                task.speedBytesPerSec = status.downloadRate().toLong().coerceAtLeast(0L)
+                task.uploadSpeedBytesPerSec = status.uploadRate().toLong().coerceAtLeast(0L)
+
+                val state = status.state()
+                if (state == TorrentStatus.State.DOWNLOADING || state == TorrentStatus.State.DOWNLOADING_METADATA) {
+                    task.status = DownloadStatus.DOWNLOADING
+                } else if (state == TorrentStatus.State.CHECKING_FILES || state == TorrentStatus.State.CHECKING_RESUME_DATA) {
+                    task.status = DownloadStatus.CONNECTING
+                }
+
+                val isDone = status.isFinished || state == TorrentStatus.State.FINISHED || state == TorrentStatus.State.SEEDING || (task.totalBytes > 0 && done >= task.totalBytes)
+                if (isDone) {
+                    completed = true
                     commitActiveElapsed()
-                    task.status = DownloadStatus.FAILED
-                    task.errorMessage = "Torrent session was interrupted. Tap resume to retry."
+                    task.status = DownloadStatus.COMPLETED
                     task.speedBytesPerSec = 0L
                     task.uploadSpeedBytesPerSec = 0L
-                    onProgressUpdate(task)
+                    if (task.totalBytes > 0) task.downloadedBytes = task.totalBytes
+                    deleteResumeFile()
+                    stopSeeding(th)
+                } else if (state == TorrentStatus.State.DOWNLOADING) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastResumeSaveMs >= RESUME_SAVE_INTERVAL_MS) {
+                        lastResumeSaveMs = now
+                        TorrentSessionManager.withActiveSession {
+                            if (th.isValid && th.needSaveResumeData()) {
+                                th.saveResumeData(TorrentHandle.ONLY_IF_MODIFIED)
+                            }
+                        }
+                    }
                 }
-                break
+                onProgressUpdate(task)
             }
-            val status = th.status()
-
-            task.seeders = status.numSeeds()
-            val peers = status.numPeers()
-            task.leechers = (peers - status.numSeeds()).coerceAtLeast(0)
-
-            val tf = try { th.torrentFile() } catch (_: Exception) { null }
-            if (tf != null) {
-                if (!prioritiesApplied && selectedSet != null) {
-                    val p = Array(tf.numFiles()) { idx -> if (selectedSet.contains(idx)) Priority.DEFAULT else Priority.IGNORE }
-                    try { th.prioritizeFiles(p) } catch (_: Exception) {}
-                    prioritiesApplied = true
+            if (isPaused.get() && !isCanceled.get() && !completed) {
+                TorrentSessionManager.withActiveSession {
+                    if (th.isValid) th.saveResumeData(TorrentHandle.FLUSH_DISK_CACHE)
                 }
-                val wanted = status.totalWanted()
-                if (selectedSet != null && wanted > 0) {
-                    task.totalBytes = wanted
-                } else if (task.totalBytes <= 0) {
-                    task.totalBytes = wanted.takeIf { it > 0 } ?: tf.totalSize()
+                delay(500)
+                TorrentSessionManager.withActiveSession {
+                    if (th.isValid) th.pause()
                 }
-                val realName = tf.name()
-                if (realName.isNotEmpty() && destFile.name != realName) {
-                    task.destinationPath = File(saveDir, realName).absolutePath
-                }
-            } else if (task.totalBytes <= 0) {
-                val wanted = status.totalWanted()
-                if (wanted > 0) task.totalBytes = wanted
             }
-
-            val done = if (selectedSet != null) status.totalWantedDone() else status.totalDone()
-            task.downloadedBytes = done
-            task.speedBytesPerSec = status.downloadRate().toLong().coerceAtLeast(0L)
-            task.uploadSpeedBytesPerSec = status.uploadRate().toLong().coerceAtLeast(0L)
-
-            val state = status.state()
-            if (state == TorrentStatus.State.DOWNLOADING || state == TorrentStatus.State.DOWNLOADING_METADATA) {
-                task.status = DownloadStatus.DOWNLOADING
-            } else if (state == TorrentStatus.State.CHECKING_FILES || state == TorrentStatus.State.CHECKING_RESUME_DATA) {
-                task.status = DownloadStatus.CONNECTING
-            }
-
-            val isDone = status.isFinished || state == TorrentStatus.State.FINISHED || state == TorrentStatus.State.SEEDING || (task.totalBytes > 0 && done >= task.totalBytes)
-            if (isDone) {
-                completed = true
-                commitActiveElapsed()
-                task.status = DownloadStatus.COMPLETED
-                task.speedBytesPerSec = 0L
-                task.uploadSpeedBytesPerSec = 0L
-                if (task.totalBytes > 0) task.downloadedBytes = task.totalBytes
-                stopSeeding(th)
-            }
-            onProgressUpdate(task)
+        } finally {
+            TorrentSessionManager.withActiveSession { it.removeListener(resumeListener) }
         }
     }
 
@@ -274,28 +406,44 @@ class TorrentEngine(
      * reading pieces from storage, and does not keep sockets/DHT alive.
      */
     private fun stopSeeding(th: TorrentHandle) {
-        try { th.pause() } catch (_: Exception) {}
-        try { TorrentSessionManager.session.remove(th) } catch (_: Exception) {}
-        handle = null
+        synchronized(handleLock) {
+            TorrentSessionManager.withActiveSession { session ->
+                if (th.isValid) {
+                    try { th.pause() } catch (_: Exception) {}
+                    try { session.remove(th) } catch (_: Exception) {}
+                }
+            }
+            handle = null
+        }
     }
 
-    fun getFileProgressSnapshot(): List<Map<String, Any>> {
-        val th = handle ?: return emptyList()
+    /**
+     * Returns the last snapshot computed on the IO polling loop.
+     * Never calls into libtorrent4j from the caller's thread (safe for UI / MainActivity).
+     */
+    fun getFileProgressSnapshot(): List<Map<String, Any>> = cachedFileProgress
+
+    private fun buildFileProgressSnapshot(
+        th: TorrentHandle,
+        ti: TorrentInfo,
+        saveDir: File
+    ): List<Map<String, Any>> {
         return try {
-            val ti = th.torrentFile() ?: return emptyList()
             val files = ti.files()
-            val progress = th.fileProgress()
-            val priorities = try { th.filePriorities() } catch (_: Exception) { null }
+            val progress = TorrentSessionManager.withActiveSession {
+                if (th.isValid) th.fileProgress() else null
+            } ?: return cachedFileProgress
+            val priorities = TorrentSessionManager.withActiveSession {
+                if (th.isValid) th.filePriorities() else null
+            }
             val count = ti.numFiles()
-            val baseDir = File(task.destinationPath).parentFile
-                ?: File("/storage/emulated/0/Download/Dab Browser")
             (0 until count).map { i ->
                 val relPath = files.filePath(i)
                 val name = files.fileName(i)
                 val size = files.fileSize(i)
                 val downloaded = if (i < progress.size) progress[i] else 0L
                 val selected = priorities == null || i >= priorities.size || priorities[i] != Priority.IGNORE
-                val directFile = File(baseDir, relPath)
+                val directFile = File(saveDir, relPath)
                 val nestedFile = File(File(task.destinationPath), relPath)
                 val absolutePath = when {
                     directFile.exists() -> directFile.absolutePath
@@ -313,11 +461,13 @@ class TorrentEngine(
                 )
             }
         } catch (_: Exception) {
-            emptyList()
+            cachedFileProgress
         }
     }
 
     companion object {
+        private const val RESUME_SAVE_INTERVAL_MS = 30_000L
+
         fun isMagnetOrTorrent(url: String): Boolean {
             val lower = url.lowercase().trim()
             val clean = lower.substringBefore('?').substringBefore('#')

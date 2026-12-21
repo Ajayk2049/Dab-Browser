@@ -17,8 +17,9 @@ import '../widgets/torrent_files_progress_card.dart';
 /// Adheres to rules.md §13, §29.2 (< 300 lines).
 class TorrentDetailsScreen extends StatefulWidget {
   final DownloadTask initialTask;
+  final VoidCallback? onDeleted;
 
-  const TorrentDetailsScreen({super.key, required this.initialTask});
+  const TorrentDetailsScreen({super.key, required this.initialTask, this.onDeleted});
 
   @override
   State<TorrentDetailsScreen> createState() => _TorrentDetailsScreenState();
@@ -105,7 +106,11 @@ class _TorrentDetailsScreenState extends State<TorrentDetailsScreen> {
   Future<void> _deleteTask() async {
     final deleted = await DeleteDownloadDialog.show(context, task: _task, service: _service);
     if (deleted == true && mounted) {
-      Navigator.of(context).pop(true);
+      if (widget.onDeleted != null) {
+        widget.onDeleted!();
+      } else {
+        Navigator.of(context).pop(true);
+      }
     }
   }
 

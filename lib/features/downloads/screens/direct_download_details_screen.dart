@@ -16,8 +16,9 @@ import '../widgets/speed_limit_dialog.dart';
 /// Adheres to rules.md §13, §29.2 (< 300 lines).
 class DirectDownloadDetailsScreen extends StatefulWidget {
   final DownloadTask initialTask;
+  final VoidCallback? onDeleted;
 
-  const DirectDownloadDetailsScreen({super.key, required this.initialTask});
+  const DirectDownloadDetailsScreen({super.key, required this.initialTask, this.onDeleted});
 
   @override
   State<DirectDownloadDetailsScreen> createState() => _DirectDownloadDetailsScreenState();
@@ -58,7 +59,11 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
   Future<void> _deleteTask() async {
     final deleted = await DeleteDownloadDialog.show(context, task: _task, service: _service);
     if (deleted == true && mounted) {
-      Navigator.of(context).pop(true);
+      if (widget.onDeleted != null) {
+        widget.onDeleted!();
+      } else {
+        Navigator.of(context).pop(true);
+      }
     }
   }
 

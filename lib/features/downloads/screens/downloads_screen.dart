@@ -228,8 +228,14 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     return KeyedSubtree(
       key: ValueKey(task.id),
       child: task.isTorrent
-          ? TorrentDetailsScreen(initialTask: task)
-          : DirectDownloadDetailsScreen(initialTask: task),
+          ? TorrentDetailsScreen(
+              initialTask: task,
+              onDeleted: () => setState(() => _selectedTaskId = null),
+            )
+          : DirectDownloadDetailsScreen(
+              initialTask: task,
+              onDeleted: () => setState(() => _selectedTaskId = null),
+            ),
     );
   }
 

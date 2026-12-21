@@ -29,6 +29,7 @@ class DownloadService : Service() {
         val canceledDirectStreamTasks = ConcurrentHashMap.newKeySet<String>()
         val lastEmitTimes = ConcurrentHashMap<String, Long>(); val lastDbSaveTimes = ConcurrentHashMap<String, Long>()
         val lastNotifyTimes = ConcurrentHashMap<String, Long>()
+        private val dbExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
         const val THROTTLE_INTERVAL_MS = 1000L; const val DB_SAVE_INTERVAL_MS = 5000L
         const val NOTIFICATION_INTERVAL_MS = 2000L
         var onProgressCallback: ((DownloadTask) -> Unit)? = null
@@ -76,10 +77,13 @@ class DownloadService : Service() {
                 val lastDb = lastDbSaveTimes[task.id] ?: 0L
                 if (isCritical || (now - lastDb) >= DB_SAVE_INTERVAL_MS) {
                     lastDbSaveTimes[task.id] = now
-                    db.upsertTask(task)
-                    try {
-                        db.saveSegments(task.id, task.snapshotSegments())
-                    } catch (_: Exception) {}
+                    val segSnapshot = try { task.snapshotSegments() } catch (_: Exception) { emptyList() }
+                    dbExecutor.execute {
+                        try {
+                            db.upsertTask(task)
+                            db.saveSegments(task.id, segSnapshot)
+                        } catch (_: Exception) {}
+                    }
                 }
             }
         }
@@ -282,7 +286,6 @@ class DownloadService : Service() {
         }
     }
 
-    @Synchronized
     fun getTorrentFileProgress(taskId: String): List<Map<String, Any>> {
         val active = activeTorrentEngines[taskId]?.getFileProgressSnapshot()
         if (!active.isNullOrEmpty()) return active

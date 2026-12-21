@@ -349,8 +349,15 @@ class MainActivity : FlutterActivity() {
                 }
                 "getTorrentFileProgress" -> {
                     val taskId = call.argument<String>("taskId") ?: ""
-                    val list = downloadService?.getTorrentFileProgress(taskId) ?: emptyList()
-                    result.success(list)
+                    val service = downloadService
+                    if (service == null) {
+                        result.success(emptyList<Map<String, Any>>())
+                    } else {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            val list = service.getTorrentFileProgress(taskId)
+                            runOnUiThread { result.success(list) }
+                        }
+                    }
                 }
                 "getDiskSpace" -> {
                     val path = call.argument<String>("path") ?: getExternalFilesDir(null)?.path ?: filesDir.path
