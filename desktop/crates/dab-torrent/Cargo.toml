@@ -1,0 +1,13 @@
+[package]
+name = "dab-torrent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+librqbit.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+dirs.workspace = true
+uuid.workspace = true

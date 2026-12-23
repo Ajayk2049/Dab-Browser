@@ -1,0 +1,39 @@
+[package]
+name = "dab-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dab-browser"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.37"
+windows-core = "0.61"
+windows = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+
+[dependencies]
+dab-core.workspace = true
+dab-importer.workspace = true
+dab-downloader.workspace = true
+dab-adblock.workspace = true
+dab-torrent.workspace = true
+dab-yt.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true
+reqwest.workspace = true
+aes-gcm.workspace = true
+base64.workspace = true
+chrono.workspace = true
+pbkdf2.workspace = true
+sha2.workspace = true
+rfd.workspace = true
+dirs.workspace = true
+png.workspace = true
+uuid.workspace = true
+tokio.workspace = true
+tao.workspace = true
+wry.workspace = true

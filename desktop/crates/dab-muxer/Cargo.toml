@@ -1,0 +1,9 @@
+[package]
+name = "dab-muxer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mp4.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,1247 @@
+use crate::backup;
+use crate::chrome::TOOLBAR_HEIGHT_PX;
+use crate::state::{compact_title, now_unix, AppEvent, AppState, Tab};
+use crate::webview_ops;
+use dab_core::{
+    resolve_omnibox_input_with_safe, AppLinksMode, DnsProvider, DownloadSortBy, HistoryEntry,
+    QuickLink, SafeSearch, SearchEngine, StartupMode, TabAutoClose, ThemeMode, ToolbarPosition,
+};
+use dab_downloader::DownloadStatus;
+use dab_importer::{detect_installed_browsers, import_from_browser};
+use serde::Deserialize;
+use std::path::Path;
+use tao::dpi::{LogicalPosition, LogicalSize};
+use tao::event_loop::EventLoopProxy;
+use tao::window::{Fullscreen, Window};
+use wry::{Rect, WebView, WebViewBuilder};
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum IpcCommand {
+    Ready,
+    Navigate {
+        url: String,
+    },
+    Back,
+    Forward,
+    Reload,
+    Home,
+    NewTab {
+        is_private: bool,
+    },
+    SwitchTab {
+        id: String,
+    },
+    CloseTab {
+        id: String,
+    },
+    CloseActiveTab,
+    ToggleTheme,
+    SetThemeMode {
+        mode: String,
+    },
+    SetSearchEngine {
+        engine: String,
+    },
+    ToggleAdblock,
+    ToggleBookmark,
+    RemoveBookmark {
+        url: String,
+    },
+    RemoveHistory {
+        url: String,
+    },
+    ClearHistory,
+    AddQuickLink {
+        title: String,
+        url: String,
+    },
+    RemoveQuickLink {
+        id: String,
+    },
+    SetOverlay {
+        open: bool,
+    },
+    UpdateSetting {
+        key: String,
+        value: serde_json::Value,
+    },
+    DetectBrowsers,
+    ImportBrowser {
+        browser_id: String,
+        bookmarks: bool,
+        history: bool,
+    },
+    StartDownload {
+        url: String,
+        connections: Option<u8>,
+        #[serde(default)]
+        file_name: Option<String>,
+        #[serde(default)]
+        video_id: Option<String>,
+        #[serde(default)]
+        force: Option<bool>,
+    },
+    StartMuxedDownload {
+        video_url: String,
+        audio_url: String,
+        file_name: String,
+    },
+    CancelDownload {
+        id: String,
+    },
+    RemoveDownload {
+        id: String,
+    },
+    ListDownloads,
+    OpenDownloadsDir,
+    OpenDownloadedFile {
+        id: String,
+    },
+    AddTorrent {
+        source: String,
+        #[serde(default)]
+        force: Option<bool>,
+    },
+    ToggleTorrent {
+        id: String,
+    },
+    RemoveTorrent {
+        id: String,
+    },
+    ListTorrents,
+    OpenTorrentsDir,
+    YtFetch {
+        url: String,
+    },
+    OpenExternalLink {
+        url: String,
+    },
+    ExportBackup {
+        sections: Vec<String>,
+        #[serde(default)]
+        password: Option<String>,
+    },
+    ImportBackup {
+        #[serde(default)]
+        password: Option<String>,
+        #[serde(default)]
+        path: Option<String>,
+    },
+    ClearBrowsingData {
+        range: String,
+        history: bool,
+        cookies: bool,
+        cache: bool,
+    },
+    PrintPage,
+    SavePageAsPdf,
+    WindowMinimize,
+    WindowToggleMaximize,
+    WindowToggleFullscreen,
+    WindowClose,
+    WindowDrag,
+}
+
+pub fn handle_command(
+    state: &mut AppState,
+    window: &Window,
+    chrome: &WebView,
+    raw: &str,
+    proxy: &EventLoopProxy<AppEvent>,
+) {
+    let Ok(cmd) = serde_json::from_str::<IpcCommand>(raw) else {
+        return;
+    };
+    match cmd {
+        IpcCommand::Ready => {
+            state.push_state(chrome);
+            state.sync_layout(window, chrome);
+            if let Some(url) = state.initial_url.take() {
+                navigate_active(state, window, chrome, proxy, &url);
+            } else {
+                apply_startup(state, window, chrome, proxy);
+            }
+            webview_ops::apply_color_scheme(chrome, state.settings.theme_mode);
+            webview_ops::apply_profile_prefs(chrome, &state.settings);
+        }
+        IpcCommand::SetOverlay { open } => {
+            state.overlay_open = open;
+            state.sync_layout(window, chrome);
+        }
+        IpcCommand::Navigate { url } => navigate_active(state, window, chrome, proxy, &url),
+        IpcCommand::Back => eval_active(state, "history.back();"),
+        IpcCommand::Forward => eval_active(state, "history.forward();"),
+        IpcCommand::Reload => eval_active(state, "location.reload();"),
+        IpcCommand::Home => go_home(state, window, chrome),
+        IpcCommand::NewTab { is_private } => {
+            open_new_tab(state, window, chrome, is_private);
+        }
+        IpcCommand::SwitchTab { id } => {
+            if state.tabs.iter().any(|t| t.id == id) {
+                if state.active_tab_id != id {
+                    state.pause_active_media();
+                }
+                state.overlay_open = false;
+                state.active_tab_id = id;
+                if let Some(tab) = state.active_tab_mut() {
+                    tab.last_active_at = now_unix();
+                }
+                if let Some(idx) = state.tabs.iter().position(|t| t.id == state.active_tab_id) {
+                    ensure_tab_webview(state, window, idx, proxy);
+                }
+                state.sync_layout(window, chrome);
+                state.push_state(chrome);
+                state.save_session();
+            }
+        }
+        IpcCommand::CloseTab { id } => {
+            state.close_tab(&id);
+            ensure_active_webview(state, window, proxy);
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
+            state.save_session();
+        }
+        IpcCommand::CloseActiveTab => {
+            let id = state.active_tab_id.clone();
+            state.close_tab(&id);
+            ensure_active_webview(state, window, proxy);
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
+            state.save_session();
+        }
+        IpcCommand::ToggleTheme => {
+            state.settings.theme_mode = if state.effective_dark() {
+                ThemeMode::Light
+            } else {
+                ThemeMode::Dark
+            };
+            let _ = state.store.save_settings(&state.settings);
+            apply_color_scheme_to_tabs(state, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::SetThemeMode { mode } => {
+            state.settings.theme_mode = match mode.as_str() {
+                "light" => ThemeMode::Light,
+                "dark" => ThemeMode::Dark,
+                _ => ThemeMode::System,
+            };
+            let _ = state.store.save_settings(&state.settings);
+            apply_color_scheme_to_tabs(state, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::SetSearchEngine { engine } => {
+            if let Some(parsed) = SearchEngine::from_id(&engine) {
+                let label = parsed.label();
+                state.settings.search_engine = parsed;
+                let _ = state.store.save_settings(&state.settings);
+                state.push_state(chrome);
+                toast(chrome, &format!("Search engine set to {label}"));
+            }
+        }
+        IpcCommand::ToggleAdblock => {
+            let next = !state.adblock.is_enabled();
+            state.adblock.set_enabled(next);
+            state.settings.adblock_enabled = next;
+            let _ = state.store.save_settings(&state.settings);
+            apply_adblock_state_to_tabs(state, next);
+            state.push_state(chrome);
+            toast(
+                chrome,
+                if next {
+                    "Ad blocker enabled"
+                } else {
+                    "Ad blocker paused"
+                },
+            );
+        }
+        IpcCommand::ToggleBookmark => {
+            let can_bookmark = state
+                .active_tab()
+                .is_some_and(|t| !t.is_home && t.url.starts_with("http"));
+            if can_bookmark {
+                let added = state.toggle_bookmark_active();
+                toast(
+                    chrome,
+                    if added {
+                        "Bookmark added"
+                    } else {
+                        "Bookmark removed"
+                    },
+                );
+            }
+            state.push_state(chrome);
+        }
+        IpcCommand::RemoveBookmark { url } => {
+            let _ = state.store.remove_bookmark_by_url(&url);
+            state.push_state(chrome);
+            toast(chrome, "Bookmark removed");
+        }
+        IpcCommand::RemoveHistory { url } => {
+            let _ = state.store.remove_history_by_url(&url);
+            state.push_state(chrome);
+        }
+        IpcCommand::ClearHistory => {
+            let _ = state.store.clear_history();
+            state.push_state(chrome);
+            toast(chrome, "Browsing history cleared");
+        }
+        IpcCommand::AddQuickLink { title, url } => {
+            if let Some(link) = normalize_quick_link(&title, &url) {
+                state.settings.quick_links.push(link);
+                let _ = state.store.save_settings(&state.settings);
+                state.push_state(chrome);
+                toast(chrome, "Quick link added");
+            } else {
+                toast(chrome, "Enter a valid website address");
+            }
+        }
+        IpcCommand::RemoveQuickLink { id } => {
+            state.settings.quick_links.retain(|l| l.id != id);
+            let _ = state.store.save_settings(&state.settings);
+            state.push_state(chrome);
+        }
+        IpcCommand::UpdateSetting { key, value } => match apply_setting(state, &key, &value) {
+            Ok(message) => {
+                let _ = state.store.save_settings(&state.settings);
+                state.push_state(chrome);
+                if let Some(msg) = message {
+                    toast(chrome, &msg);
+                }
+            }
+            Err(message) => toast(chrome, &message),
+        },
+        IpcCommand::DetectBrowsers => {
+            state.detected_browsers = detect_installed_browsers();
+            if let Ok(json) = serde_json::to_string(&state.detected_browsers) {
+                let _ = chrome.evaluate_script(&format!("window.__dabShowBrowsers({json});"));
+            }
+        }
+        IpcCommand::ImportBrowser {
+            browser_id,
+            bookmarks,
+            history,
+        } => {
+            if let Some(browser) = state.detected_browsers.iter().find(|b| b.id == browser_id) {
+                if let Ok(summary) =
+                    import_from_browser(&state.store, browser, bookmarks, history, 500)
+                {
+                    if let Ok(json) = serde_json::to_string(&summary) {
+                        let _ = chrome.evaluate_script(&format!("window.__dabImportDone({json});"));
+                    }
+                    state.push_state(chrome);
+                }
+            }
+        }
+        IpcCommand::StartDownload {
+            url,
+            connections,
+            file_name,
+            video_id,
+            force,
+        } => {
+            let connections = connections
+                .filter(|n| *n > 0)
+                .unwrap_or(state.settings.download_parts)
+                .clamp(1, 16);
+            if state.settings.download_confirm_direct && !force.unwrap_or(false) {
+                prompt_download_confirm(
+                    chrome,
+                    serde_json::json!({
+                        "kind": "direct",
+                        "url": url,
+                        "connections": connections,
+                        "file_name": file_name,
+                        "video_id": video_id,
+                    }),
+                );
+            } else {
+                queue_download_with_n_solver(
+                    state,
+                    chrome,
+                    proxy,
+                    url,
+                    connections,
+                    file_name,
+                    video_id,
+                );
+            }
+        }
+        IpcCommand::StartMuxedDownload {
+            video_url,
+            audio_url,
+            file_name,
+        } => {
+            match state
+                .downloader
+                .start_muxed_download(&video_url, &audio_url, &file_name)
+            {
+                Ok(item) => toast(chrome, &format!("Downloading & muxing {}", item.file_name)),
+                Err(e) => toast(chrome, &format!("Download failed: {e}")),
+            }
+            push_downloads(state, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::CancelDownload { id } => {
+            let _ = state.downloader.cancel(&id);
+            push_downloads(state, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::RemoveDownload { id } => {
+            let _ = state.downloader.remove(&id);
+            push_downloads(state, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::ListDownloads => push_downloads(state, chrome),
+        IpcCommand::OpenDownloadsDir => open_folder(state.downloader.default_dir()),
+        IpcCommand::OpenDownloadedFile { id } => {
+            if let Some(item) = state.downloader.list().into_iter().find(|d| d.id == id) {
+                if item.status == DownloadStatus::Completed && item.save_path.exists() {
+                    open_file(&item.save_path);
+                } else {
+                    toast(chrome, "File is not ready yet");
+                }
+            }
+        }
+        IpcCommand::AddTorrent { source, force } => {
+            if state.settings.download_confirm_torrent && !force.unwrap_or(false) {
+                prompt_download_confirm(
+                    chrome,
+                    serde_json::json!({ "kind": "torrent", "source": source }),
+                );
+            } else {
+                add_torrent_internal(state, chrome, &source);
+            }
+        }
+        IpcCommand::ToggleTorrent { id } => {
+            if let Ok(paused) = state.torrents.toggle_pause(&id) {
+                toast(
+                    chrome,
+                    if paused {
+                        "Torrent paused"
+                    } else {
+                        "Torrent resumed"
+                    },
+                );
+            }
+            push_torrents(state, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::RemoveTorrent { id } => {
+            let _ = state.torrents.remove(&id);
+            push_torrents(state, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::ListTorrents => push_torrents(state, chrome),
+        IpcCommand::OpenTorrentsDir => open_folder(state.torrents.output_dir()),
+        IpcCommand::YtFetch { url } => {
+            let proxy = proxy.clone();
+            tokio::spawn(async move {
+                let payload = match dab_yt::fetch(&url).await {
+                    Ok(video) => serde_json::json!({ "ok": true, "video": video }),
+                    Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+                };
+                let payload = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
+                let _ = proxy.send_event(AppEvent::YtFetched { payload });
+            });
+        }
+        IpcCommand::OpenExternalLink { url } => {
+            let trimmed = url.trim();
+            if is_external_scheme(trimmed)
+                && !trimmed.to_ascii_lowercase().starts_with("javascript:")
+            {
+                webview_ops::open_external(trimmed);
+            }
+        }
+        IpcCommand::ExportBackup { sections, password } => {
+            match backup::export_backup(state, &sections, password.as_deref()) {
+                Ok(path) => toast(chrome, &format!("Backup saved to {path}")),
+                Err(e) if e.is_empty() => {}
+                Err(e) => toast(chrome, &format!("Backup failed: {e}")),
+            }
+        }
+        IpcCommand::ImportBackup { password, path } => {
+            match backup::import_backup(state, password.as_deref(), path.as_deref()) {
+                Ok(message) => {
+                    state.push_state(chrome);
+                    toast(chrome, &message);
+                }
+                Err(e) if e.is_empty() => {}
+                Err(e) => toast(chrome, &e),
+            }
+        }
+        IpcCommand::ClearBrowsingData {
+            range,
+            history,
+            cookies,
+            cache,
+        } => {
+            let cutoff = match range.as_str() {
+                "hour" => Some(now_unix() - 3600),
+                "24h" => Some(now_unix() - 86_400),
+                "7d" => Some(now_unix() - 7 * 86_400),
+                "4w" => Some(now_unix() - 28 * 86_400),
+                _ => None,
+            };
+            if history {
+                let _ = state.store.clear_history_range(cutoff);
+            }
+            if cookies || cache {
+                let ok = webview_ops::clear_webview_data(chrome, cookies, cache);
+                if !ok {
+                    toast(
+                        chrome,
+                        "WebView2 could not clear the selected data on this runtime",
+                    );
+                }
+            }
+            state.push_state(chrome);
+            toast(chrome, "Browsing data cleared");
+        }
+        IpcCommand::PrintPage => {
+            if let Some(wv) = active_webview(state) {
+                if !webview_ops::print_page(wv) {
+                    toast(chrome, "Print dialog is unavailable right now");
+                }
+            }
+        }
+        IpcCommand::SavePageAsPdf => {
+            let title = state
+                .active_tab()
+                .map(|t| t.title.clone())
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "page".into());
+            let safe = title
+                .chars()
+                .map(|c| match c {
+                    '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => ' ',
+                    c if c.is_control() => ' ',
+                    c => c,
+                })
+                .collect::<String>();
+            let default_name = format!("{}.pdf", safe.trim());
+            let Some(path) = rfd::FileDialog::new()
+                .add_filter("PDF Document", &["pdf"])
+                .set_file_name(&default_name)
+                .save_file()
+            else {
+                return;
+            };
+            let result = active_webview(state)
+                .ok_or_else(|| "No page open to export".to_string())
+                .and_then(|wv| webview_ops::save_pdf(wv, &path));
+            match result {
+                Ok(()) => toast(chrome, &format!("Saving PDF to {}", path.display())),
+                Err(e) => toast(chrome, &format!("Could not save PDF: {e}")),
+            }
+        }
+        IpcCommand::WindowMinimize => window.set_minimized(true),
+        IpcCommand::WindowToggleMaximize => {
+            let maximized = !window.is_maximized();
+            window.set_maximized(maximized);
+            state.window_maximized = window.is_maximized();
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::WindowToggleFullscreen => {
+            if window.fullscreen().is_some() {
+                window.set_fullscreen(None);
+                state.window_fullscreen = false;
+            } else {
+                window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                state.window_fullscreen = true;
+            }
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
+        }
+        IpcCommand::WindowClose => {
+            state.save_session();
+            let _ = proxy.send_event(AppEvent::CloseWindow);
+        }
+        IpcCommand::WindowDrag => {
+            let _ = window.drag_window();
+        }
+    }
+}
+
+pub fn handle_app_event(
+    state: &mut AppState,
+    window: &Window,
+    chrome: &WebView,
+    event: AppEvent,
+    proxy: &EventLoopProxy<AppEvent>,
+) {
+    match event {
+        AppEvent::StateDirty => state.push_state(chrome),
+        AppEvent::TabNavigation { tab_id, url } => {
+            if state.update_tab_navigation(&tab_id, &url) {
+                if tab_id == state.active_tab_id {
+                    state.save_session();
+                }
+                state.push_state(chrome);
+            }
+        }
+        AppEvent::TabTitle { tab_id, title } => {
+            if state.update_tab_title(&tab_id, &title) {
+                if tab_id == state.active_tab_id {
+                    state.save_session();
+                }
+                state.push_state(chrome);
+            }
+        }
+        AppEvent::OpenNewTab { url } => {
+            if url.trim().is_empty() || url == "about:blank" {
+                return;
+            }
+            let resolved = resolve_omnibox_input_with_safe(
+                &url,
+                &state.settings.search_engine,
+                state.settings.safe_search,
+            );
+            state.overlay_open = false;
+            let tab = Tab::loading(resolved.clone(), compact_title(&resolved), false);
+            let _ = state.store.upsert_history(&HistoryEntry::new(
+                compact_title(&resolved),
+                &resolved,
+                1,
+                now_unix(),
+                None,
+            ));
+            state.active_tab_id = tab.id.clone();
+            state.tabs.push(tab);
+            let idx = state.tabs.len() - 1;
+            ensure_tab_webview(state, window, idx, proxy);
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
+            state.save_session();
+        }
+        AppEvent::YtFetched { payload } => {
+            let _ = chrome.evaluate_script(&format!("window.__dabYtResult({payload});"));
+        }
+        AppEvent::ExternalLink { url } => match state.settings.app_links_mode {
+            AppLinksMode::Always => webview_ops::open_external(&url),
+            AppLinksMode::Browser => {
+                toast(
+                    chrome,
+                    "External app links are blocked by Settings > App links",
+                );
+            }
+            AppLinksMode::Prompt => {
+                if let Ok(json) = serde_json::to_string(&url) {
+                    let _ =
+                        chrome.evaluate_script(&format!("window.__dabExternalLinkPrompt({json});"));
+                }
+            }
+        },
+        AppEvent::PageDownload { url } => {
+            let connections = state.settings.download_parts.clamp(1, 16) as u8;
+            if state.settings.download_confirm_direct {
+                prompt_download_confirm(
+                    chrome,
+                    serde_json::json!({
+                        "kind": "direct",
+                        "url": url,
+                        "connections": connections,
+                        "file_name": null,
+                    }),
+                );
+            } else {
+                start_download_internal(state, chrome, &url, connections, None);
+            }
+        }
+        AppEvent::NJobPrepared { id, modules, call } => {
+            state.n_solver.submit(window, proxy, id, &modules, call);
+        }
+        AppEvent::NSolverReady => {
+            state.n_solver.mark_ready_and_flush();
+        }
+        AppEvent::NSolved { id, raw } => {
+            if let Some(pending) = state.n_solver.take_pending(&id) {
+                let final_url = match dab_yt::n_challenge::parse_solver_response(&raw) {
+                    Ok(map) => {
+                        if let Some(solved) = map.get(&pending.challenge) {
+                            state.n_solver.cache_solution(
+                                &pending.video_id,
+                                &pending.challenge,
+                                solved.clone(),
+                            );
+                            dab_yt::n_challenge::replace_n_param(&pending.url, solved)
+                        } else {
+                            pending.url
+                        }
+                    }
+                    Err(_) => pending.url,
+                };
+                start_download_internal(
+                    state,
+                    chrome,
+                    &final_url,
+                    pending.connections,
+                    pending.file_name,
+                );
+            }
+        }
+        AppEvent::Ipc(raw) => handle_command(state, window, chrome, &raw, proxy),
+        AppEvent::CloseWindow => {}
+    }
+}
+
+fn apply_startup(
+    state: &mut AppState,
+    window: &Window,
+    chrome: &WebView,
+    proxy: &EventLoopProxy<AppEvent>,
+) {
+    let mode = state.settings.startup_mode;
+    if mode == StartupMode::ContinueLast && state.restore_session_tabs() {
+        ensure_active_webview(state, window, proxy);
+        state.sync_layout(window, chrome);
+        state.push_state(chrome);
+        return;
+    }
+    if let Some(url) = mode.launch_url(&state.settings.custom_homepage_url) {
+        navigate_active(state, window, chrome, proxy, &url);
+    }
+}
+
+fn apply_setting(
+    state: &mut AppState,
+    key: &str,
+    value: &serde_json::Value,
+) -> Result<Option<String>, String> {
+    let bool_val = || {
+        value
+            .as_bool()
+            .ok_or_else(|| "Expected a boolean value".to_string())
+    };
+    let str_val = || {
+        value
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| "Expected a text value".to_string())
+    };
+    let num_val = || {
+        value
+            .as_u64()
+            .or_else(|| value.as_f64().map(|n| n.max(0.0) as u64))
+            .ok_or_else(|| "Expected a number".to_string())
+    };
+    match key {
+        "theme_mode" => {
+            state.settings.theme_mode = match str_val()?.as_str() {
+                "light" => ThemeMode::Light,
+                "dark" => ThemeMode::Dark,
+                _ => ThemeMode::System,
+            };
+        }
+        "startup_mode" => {
+            let mode = str_val()?;
+            state.settings.startup_mode =
+                StartupMode::from_id(&mode).ok_or_else(|| "Unknown startup mode".to_string())?;
+        }
+        "custom_homepage_url" => {
+            let trimmed = str_val()?.trim().to_string();
+            if trimmed.is_empty() {
+                return Err("Enter a website address".into());
+            }
+            let normalized = if trimmed.contains("://") {
+                trimmed
+            } else {
+                format!("https://{trimmed}")
+            };
+            let parsed = url::Url::parse(&normalized)
+                .map_err(|_| "Enter a valid web address".to_string())?;
+            if parsed.host_str().is_none() || !matches!(parsed.scheme(), "http" | "https") {
+                return Err("Enter a valid http(s) web address".into());
+            }
+            state.settings.custom_homepage_url = normalized;
+            state.settings.startup_mode = StartupMode::Custom;
+            return Ok(Some("Startup URL saved".into()));
+        }
+        "show_top_sites" => state.settings.show_top_sites = bool_val()?,
+        "show_bookmarks_bar" => state.settings.show_bookmarks_bar = bool_val()?,
+        "auto_close_tabs" => {
+            let id = str_val()?;
+            state.settings.auto_close_tabs =
+                TabAutoClose::from_id(&id).ok_or_else(|| "Unknown tab policy".to_string())?;
+        }
+        "search_engine" => {
+            let id = str_val()?;
+            if id == "custom" {
+                let url = state.settings.custom_search_url.trim();
+                if url.is_empty() {
+                    return Err("Add a custom search URL first".into());
+                }
+                if !url.starts_with("https://") || !url.contains("{query}") {
+                    return Err("Custom search URL must be https:// and contain {query}".into());
+                }
+                state.settings.search_engine = SearchEngine::Custom(url.to_string());
+            } else {
+                state.settings.search_engine = SearchEngine::from_id(&id)
+                    .ok_or_else(|| "Unknown search engine".to_string())?;
+            }
+        }
+        "custom_search_engine" => {
+            let name = value
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Custom")
+                .trim()
+                .to_string();
+            let url = value
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if !url.starts_with("https://") || !url.contains("{query}") {
+                return Err("Enter an https:// search URL containing {query}".into());
+            }
+            state.settings.custom_search_name = if name.is_empty() {
+                "Custom".into()
+            } else {
+                name
+            };
+            state.settings.custom_search_url = url.clone();
+            state.settings.search_engine = SearchEngine::Custom(url);
+            return Ok(Some("Custom search engine saved".into()));
+        }
+        "search_suggestions" => {
+            let enabled = bool_val()?;
+            state.settings.search_suggestions = enabled;
+            state.settings.suggest_enabled = enabled;
+        }
+        "safe_search" => {
+            let id = str_val()?;
+            state.settings.safe_search =
+                SafeSearch::from_id(&id).ok_or_else(|| "Unknown safe search mode".to_string())?;
+        }
+        "download_confirm_direct" => state.settings.download_confirm_direct = bool_val()?,
+        "download_confirm_torrent" => state.settings.download_confirm_torrent = bool_val()?,
+        "download_parts" => {
+            state.settings.download_parts = num_val()?.clamp(1, 16) as u8;
+        }
+        "download_max_concurrent" => {
+            let limit = num_val()?.clamp(1, 999) as u16;
+            state.settings.download_max_concurrent = limit;
+            state.downloader.set_max_concurrent(limit as usize);
+        }
+        "download_sort" => {
+            let id = str_val()?;
+            state.settings.download_sort =
+                DownloadSortBy::from_id(&id).ok_or_else(|| "Unknown sort order".to_string())?;
+        }
+        "app_links_mode" => {
+            let id = str_val()?;
+            state.settings.app_links_mode =
+                AppLinksMode::from_id(&id).ok_or_else(|| "Unknown app links mode".to_string())?;
+        }
+        "background_play" => state.settings.background_play = bool_val()?,
+        "media_controls" => state.settings.media_controls = bool_val()?,
+        "secure_dns" => {
+            let id = str_val()?;
+            state.settings.secure_dns =
+                DnsProvider::from_id(&id).ok_or_else(|| "Unknown DNS provider".to_string())?;
+        }
+        "custom_doh_url" => {
+            let raw = str_val()?.trim().to_string();
+            if !raw.is_empty() && !(raw.starts_with("https://") && raw.len() > "https://".len()) {
+                return Err("Enter a valid https:// DoH endpoint".into());
+            }
+            state.settings.custom_doh_url = raw.clone();
+            if !raw.is_empty() {
+                state.settings.secure_dns = DnsProvider::Custom;
+            }
+            return Ok(Some("Custom DoH endpoint saved".into()));
+        }
+        "text_zoom_percent" => {
+            let percent = num_val()?.clamp(50, 200) as u16;
+            state.settings.text_zoom_percent = percent;
+            state.apply_zoom();
+            return Ok(Some(format!("Text size set to {percent}%")));
+        }
+        "toolbar_position" => {
+            let id = str_val()?;
+            let pos = ToolbarPosition::from_id(&id)
+                .ok_or_else(|| "Unknown toolbar position".to_string())?;
+            if pos == ToolbarPosition::Bottom {
+                return Err("Bottom toolbar placement is an Android-only layout".into());
+            }
+            state.settings.toolbar_position = pos;
+        }
+        "autofill_enabled" => {
+            state.settings.autofill_enabled = bool_val()?;
+            apply_prefs_to_tabs(state);
+        }
+        "save_passwords" => {
+            state.settings.save_passwords = bool_val()?;
+            apply_prefs_to_tabs(state);
+        }
+        _ => return Err(format!("Unknown setting: {key}")),
+    }
+    Ok(None)
+}
+
+pub fn apply_prefs_to_tabs(state: &AppState) {
+    let settings = state.settings.clone();
+    for tab in &state.tabs {
+        if let Some(wv) = &tab.webview {
+            webview_ops::apply_profile_prefs(wv, &settings);
+        }
+    }
+}
+
+pub fn apply_color_scheme_to_tabs(state: &AppState, chrome: &WebView) {
+    let mode = state.settings.theme_mode;
+    webview_ops::apply_color_scheme(chrome, mode);
+    for tab in &state.tabs {
+        if let Some(wv) = &tab.webview {
+            webview_ops::apply_color_scheme(wv, mode);
+        }
+    }
+}
+
+fn apply_adblock_state_to_tabs(state: &AppState, enabled: bool) {
+    let script = format!("window.__dabSetAdblockEnabled && window.__dabSetAdblockEnabled({enabled});");
+    for tab in &state.tabs {
+        if let Some(wv) = &tab.webview {
+            let _ = wv.evaluate_script(&script);
+        }
+    }
+}
+
+fn open_new_tab(state: &mut AppState, window: &Window, chrome: &WebView, is_private: bool) {
+    state.pause_active_media();
+    state.overlay_open = false;
+    let tab = Tab::home(is_private);
+    state.active_tab_id = tab.id.clone();
+    state.tabs.push(tab);
+    state.sync_layout(window, chrome);
+    state.push_state(chrome);
+    state.save_session();
+}
+
+fn go_home(state: &mut AppState, window: &Window, chrome: &WebView) {
+    state.pause_active_media();
+    state.overlay_open = false;
+    if let Some(tab) = state.active_tab_mut() {
+        tab.is_home = true;
+        tab.url = "dab://home".to_string();
+        tab.title = if tab.is_private {
+            "Private Tab"
+        } else {
+            "New Tab"
+        }
+        .to_string();
+        tab.last_active_at = now_unix();
+    }
+    state.sync_layout(window, chrome);
+    state.push_state(chrome);
+    state.save_session();
+}
+
+fn navigate_active(
+    state: &mut AppState,
+    window: &Window,
+    chrome: &WebView,
+    proxy: &EventLoopProxy<AppEvent>,
+    raw_url: &str,
+) {
+    state.overlay_open = false;
+    let resolved = resolve_omnibox_input_with_safe(
+        raw_url,
+        &state.settings.search_engine,
+        state.settings.safe_search,
+    );
+    if resolved == "dab://home" {
+        go_home(state, window, chrome);
+        return;
+    }
+    let Some(tab_idx) = state.tabs.iter().position(|t| t.id == state.active_tab_id) else {
+        return;
+    };
+    let title = compact_title(&resolved);
+    let is_private = state.tabs[tab_idx].is_private;
+    let had_webview = state.tabs[tab_idx].webview.is_some();
+    {
+        let tab = &mut state.tabs[tab_idx];
+        tab.is_home = false;
+        tab.url = resolved.clone();
+        tab.title = title.clone();
+        tab.last_active_at = now_unix();
+    }
+    if !is_private {
+        let _ = state.store.upsert_history(&HistoryEntry::new(
+            title,
+            resolved.clone(),
+            1,
+            now_unix(),
+            None,
+        ));
+    }
+    if had_webview {
+        if let Some(wv) = &state.tabs[tab_idx].webview {
+            let _ = wv.load_url(&resolved);
+        }
+    } else {
+        ensure_tab_webview(state, window, tab_idx, proxy);
+    }
+    state.sync_layout(window, chrome);
+    state.push_state(chrome);
+    state.save_session();
+}
+
+fn ensure_active_webview(state: &mut AppState, window: &Window, proxy: &EventLoopProxy<AppEvent>) {
+    if let Some(idx) = state.tabs.iter().position(|t| t.id == state.active_tab_id) {
+        ensure_tab_webview(state, window, idx, proxy);
+    }
+}
+
+fn ensure_tab_webview(
+    state: &mut AppState,
+    window: &Window,
+    tab_idx: usize,
+    proxy: &EventLoopProxy<AppEvent>,
+) {
+    if state
+        .tabs
+        .get(tab_idx)
+        .is_none_or(|t| t.is_home || t.webview.is_some())
+    {
+        return;
+    }
+    let tab_id = state.tabs[tab_idx].id.clone();
+    let url = state.tabs[tab_idx].url.clone();
+    let is_private = state.tabs[tab_idx].is_private;
+    let settings = state.settings.clone();
+    let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+
+    let adblock = state.adblock.clone();
+    let nav_proxy = proxy.clone();
+    let nav_tab_id = tab_id.clone();
+    let nav_ab = adblock.clone();
+    let ext_proxy = proxy.clone();
+    let title_proxy = proxy.clone();
+    let title_tab_id = tab_id.clone();
+    let popup_proxy = proxy.clone();
+    let download_proxy = proxy.clone();
+    let adblock_for_hook = adblock.clone();
+
+    let bounds = Rect {
+        position: LogicalPosition::new(0.0, TOOLBAR_HEIGHT_PX).into(),
+        size: LogicalSize::new(size.width, (size.height - TOOLBAR_HEIGHT_PX).max(0.0)).into(),
+    };
+
+    let builder = WebViewBuilder::new()
+        .with_url(&url)
+        .with_incognito(is_private)
+        .with_bounds(bounds)
+        .with_visible(false)
+        .with_initialization_script(&crate::adblock_cosmetic::init_script(
+            adblock.is_enabled(),
+        ))
+        .with_navigation_handler(move |target| {
+            let lower = target.to_ascii_lowercase();
+            let external = lower.contains(':')
+                && !(lower.starts_with("http://")
+                    || lower.starts_with("https://")
+                    || lower.starts_with("file://")
+                    || lower.starts_with("about:")
+                    || lower.starts_with("data:")
+                    || lower.starts_with("blob:")
+                    || lower.starts_with("javascript:"));
+            if external {
+                let _ = ext_proxy.send_event(AppEvent::ExternalLink { url: target });
+                return false;
+            }
+            if nav_ab.should_block_navigation(&target) {
+                let _ = nav_proxy.send_event(AppEvent::StateDirty);
+                return false;
+            }
+            let _ = nav_proxy.send_event(AppEvent::TabNavigation {
+                tab_id: nav_tab_id.clone(),
+                url: target,
+            });
+            true
+        })
+        .with_document_title_changed_handler(move |title| {
+            let _ = title_proxy.send_event(AppEvent::TabTitle {
+                tab_id: title_tab_id.clone(),
+                title,
+            });
+        })
+        .with_new_window_req_handler(move |target| {
+            let _ = popup_proxy.send_event(AppEvent::OpenNewTab { url: target });
+            false
+        })
+        .with_download_started_handler(move |url, _path| {
+            if !(url.starts_with("http://") || url.starts_with("https://")) {
+                return true;
+            }
+            let _ = download_proxy.send_event(AppEvent::PageDownload { url });
+            false
+        });
+
+    if let Ok(wv) = builder.build_as_child(window) {
+        crate::adblock_hook::install(&wv, adblock_for_hook, proxy.clone());
+        webview_ops::install_source_changed_hook(&wv, tab_id.clone(), proxy.clone());
+        webview_ops::set_zoom(&wv, settings.text_zoom_percent);
+        webview_ops::apply_color_scheme(&wv, settings.theme_mode);
+        webview_ops::apply_profile_prefs(&wv, &settings);
+        if let Some(tab) = state.tabs.get_mut(tab_idx) {
+            tab.webview = Some(wv);
+        }
+    }
+}
+
+fn queue_download_with_n_solver(
+    state: &mut AppState,
+    chrome: &WebView,
+    proxy: &EventLoopProxy<AppEvent>,
+    url: String,
+    connections: u8,
+    file_name: Option<String>,
+    video_id: Option<String>,
+) {
+    if url.contains("googlevideo.com/") {
+        let extracted_n = dab_yt::n_challenge::extract_n_param(&url);
+        eprintln!(
+            "[dab-yt] download requested: video_id={:?}, has_n={}, has_pot={}",
+            video_id,
+            extracted_n.is_some(),
+            url.contains("pot=")
+        );
+        if let (Some(vid), Some(challenge)) = (video_id, extracted_n) {
+            if let Some(solved) = state.n_solver.cached_solution(&vid, &challenge) {
+                let rewritten = dab_yt::n_challenge::replace_n_param(&url, solved);
+                start_download_internal(state, chrome, &rewritten, connections, file_name);
+                return;
+            }
+            let job_id = uuid::Uuid::new_v4().to_string();
+            state.n_solver.store_pending(
+                job_id.clone(),
+                crate::n_solver::PendingYtDownload {
+                    url,
+                    challenge: challenge.clone(),
+                    video_id: vid.clone(),
+                    connections,
+                    file_name,
+                },
+            );
+            toast(chrome, "Preparing YouTube stream…");
+            crate::n_solver::spawn_prepare_job(job_id, vid, challenge, proxy.clone());
+            return;
+        }
+    }
+    start_download_internal(state, chrome, &url, connections, file_name);
+}
+
+fn start_download_internal(
+    state: &AppState,
+    chrome: &WebView,
+    url: &str,
+    connections: u8,
+    file_name: Option<String>,
+) {
+    match state
+        .downloader
+        .start_download_named(url, connections, file_name)
+    {
+        Ok(item) => toast(chrome, &format!("Downloading {}", item.file_name)),
+        Err(e) => toast(chrome, &format!("Download failed: {e}")),
+    }
+    push_downloads(state, chrome);
+    state.push_state(chrome);
+}
+
+fn add_torrent_internal(state: &AppState, chrome: &WebView, source: &str) {
+    match state.torrents.add_magnet(source) {
+        Ok(item) => toast(chrome, &format!("Added torrent: {}", item.name)),
+        Err(e) => toast(chrome, &format!("Could not add torrent: {e}")),
+    }
+    push_torrents(state, chrome);
+    state.push_state(chrome);
+}
+
+fn prompt_download_confirm(chrome: &WebView, payload: serde_json::Value) {
+    let _ = chrome.evaluate_script(&format!("window.__dabConfirmDownload({payload});"));
+}
+
+fn active_webview(state: &AppState) -> Option<&WebView> {
+    state
+        .active_tab()
+        .filter(|t| !t.is_home)
+        .and_then(|t| t.webview.as_ref())
+}
+
+fn eval_active(state: &AppState, script: &str) {
+    if let Some(wv) = active_webview(state) {
+        let _ = wv.evaluate_script(script);
+    }
+}
+
+fn push_downloads(state: &AppState, chrome: &WebView) {
+    if let Ok(json) = serde_json::to_string(&state.downloader.list()) {
+        let _ = chrome.evaluate_script(&format!("window.__dabShowDownloads({json});"));
+    }
+}
+
+fn push_torrents(state: &AppState, chrome: &WebView) {
+    if let Ok(json) = serde_json::to_string(&state.torrents.list()) {
+        let _ = chrome.evaluate_script(&format!("window.__dabShowTorrents({json});"));
+    }
+}
+
+pub fn toast(chrome: &WebView, message: &str) {
+    if let Ok(json) = serde_json::to_string(message) {
+        let _ = chrome.evaluate_script(&format!("window.__dabToast({json});"));
+    }
+}
+
+fn normalize_quick_link(title: &str, raw_url: &str) -> Option<QuickLink> {
+    let url = raw_url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let normalized = if url.starts_with("http://") || url.starts_with("https://") {
+        url.to_string()
+    } else if !url.contains(char::is_whitespace)
+        && (url.contains('.') || url.starts_with("localhost"))
+    {
+        format!("https://{url}")
+    } else {
+        return None;
+    };
+    let parsed = url::Url::parse(&normalized).ok()?;
+    if parsed.host_str().is_none() {
+        return None;
+    }
+    let title = if title.trim().is_empty() {
+        parsed
+            .host_str()
+            .unwrap_or("Quick link")
+            .trim_start_matches("www.")
+            .to_string()
+    } else {
+        title.trim().to_string()
+    };
+    Some(QuickLink::new(title, normalized))
+}
+
+pub fn is_external_scheme(url: &str) -> bool {
+    let Some(scheme) = url.split(':').next() else {
+        return false;
+    };
+    !scheme.is_empty()
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+fn open_folder(path: &Path) {
+    webview_ops::open_external(&path.to_string_lossy());
+}
+
+fn open_file(path: &Path) {
+    webview_ops::open_external(&path.to_string_lossy());
+}

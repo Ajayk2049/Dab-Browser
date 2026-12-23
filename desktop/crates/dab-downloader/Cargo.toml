@@ -1,0 +1,15 @@
+[package]
+name = "dab-downloader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+dab-muxer.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+uuid.workspace = true
+dirs.workspace = true
