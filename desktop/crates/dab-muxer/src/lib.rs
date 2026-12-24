@@ -1,4 +1,8 @@
+mod mp4_fmp4;
+#[cfg(test)]
+mod mp4_fmp4_tests;
 mod mp4_mux;
+mod webm_ebml;
 mod webm_mux;
 
 use std::path::Path;

@@ -79,9 +79,12 @@ pub const SCRIPTS_CORE: &str = r##"
   }
 
   function hideAllOverlays() {
-    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open').forEach((el) => el.classList.remove('open'));
+    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open, .grabber-backdrop.open').forEach((el) => el.classList.remove('open'));
     const menuBtn = $('menuBtn');
     if (menuBtn) menuBtn.classList.remove('active');
+    const dlBtn = $('downloadsBtn');
+    if (dlBtn) dlBtn.classList.remove('open');
+    if (typeof grabberOpen !== 'undefined') grabberOpen = false;
   }
 
   function closeOverlays() {
@@ -132,10 +135,7 @@ pub const SCRIPTS_CORE: &str = r##"
   }
 
   function openLibrary(tab) {
-    currentLibraryTab = tab || 'bookmarks';
-    $('libSearch').value = '';
-    openModal('libraryModal');
-    renderLibrary();
+    openInternalTab(tab === 'history' ? 'dab://history' : 'dab://bookmarks');
   }
 
   function setLibraryTab(tab) {
@@ -221,10 +221,15 @@ pub const SCRIPTS_CORE: &str = r##"
 
     const dlBtn = $('downloadsBtn');
     if (dlBtn) {
-      const ytDetected = !state.active_is_home && typeof isYouTubeVideoUrl === 'function' && isYouTubeVideoUrl(state.active_url);
+      const ytDetected = !state.active_is_home && !(state.active_url || '').startsWith('dab://')
+        && typeof isYouTubeVideoUrl === 'function' && isYouTubeVideoUrl(state.active_url);
       dlBtn.classList.toggle('active', !!ytDetected);
-      dlBtn.title = ytDetected ? 'Download video / audio from YouTube (Ctrl+J)' : 'Downloads (Ctrl+J)';
+      dlBtn.title = ytDetected ? 'Download detected media' : 'No downloadable media detected';
     }
+    if (typeof grabberOpen !== 'undefined' && grabberOpen && typeof grabberUrl !== 'undefined' && state.active_url !== grabberUrl) {
+      if (typeof closeGrabber === 'function') closeGrabber();
+    }
+    if (typeof syncInternalPageView === 'function') syncInternalPageView(state);
 
     const dlBadge = $('dlBadge');
     const totalActive = (state.active_downloads || 0) + (state.active_torrents || 0);

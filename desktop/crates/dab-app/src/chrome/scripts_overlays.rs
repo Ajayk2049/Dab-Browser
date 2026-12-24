@@ -117,14 +117,42 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
 
   $('dlList').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-dl-action]');
-    if (!btn) return;
+    if (!btn) {
+      const row = e.target.closest('[data-dl-row-key]');
+      if (row && typeof openInspector === 'function') openInspector(row.dataset.dlRowKey);
+      return;
+    }
     const action = btn.dataset.dlAction;
     const id = btn.dataset.id;
+    if (action === 'details') {
+      if (typeof openInspector === 'function') openInspector(btn.dataset.key);
+      return;
+    }
     if (action === 'cancel') send('cancel_download', { id });
     else if (action === 'remove') send('remove_download', { id });
     else if (action === 'open') send('open_downloaded_file', { id });
+    else if (action === 'torrent-files') {
+      if (typeof toggleTorrentFiles === 'function') toggleTorrentFiles(id);
+    }
     else if (action === 'torrent-toggle') send('toggle_torrent', { id });
-    else if (action === 'torrent-remove') send('remove_torrent', { id });
+    else if (action === 'torrent-remove') {
+      if (typeof showConfirm === 'function') {
+        showConfirm({
+          title: 'Remove torrent?',
+          subtitle: 'Choose whether to keep downloaded files',
+          icon: 'trash',
+          tone: 'danger',
+          danger: true,
+          cancelLabel: 'Keep in list',
+          confirmLabel: 'Remove & delete files',
+          bodyHtml: `<p class="confirm-note">To remove only from the list without deleting files, use the button below.</p>
+            <div style="margin-top:8px;"><button class="pill-btn tonal sm" type="button" onclick="send('remove_torrent',{id:'${escapeAttr(id)}',delete_files:false}); closeConfirm();">Remove from list only</button></div>`,
+          onConfirm: () => send('remove_torrent', { id, delete_files: true })
+        });
+      } else {
+        send('remove_torrent', { id, delete_files: false });
+      }
+    }
   });
 
   $('ytResult').addEventListener('click', (e) => {
@@ -138,7 +166,8 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
         send('start_muxed_download', {
           video_url: format.url,
           audio_url: audio.url,
-          file_name: cleanMuxedName(format.file_name)
+          file_name: cleanMuxedName(format.file_name),
+          video_id: ytData.video_id || null
         });
         btn.disabled = true;
         btn.innerHTML = `${ph('check', 14)} Queued`;
@@ -202,6 +231,8 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
 
     if (e.key === 'Escape') {
       if ($('confirmModal').classList.contains('open')) { closeConfirm(); return; }
+      if ($('grabberBackdrop')?.classList.contains('open')) { closeGrabber(); return; }
+      if ($('dlInspector')?.classList.contains('open')) { closeInspector(); return; }
       if (document.querySelector('.modal-backdrop.open, .menu-backdrop.open')) { closeOverlays(); return; }
       if (document.activeElement === $('omnibox')) $('omnibox').blur();
       return;
@@ -241,7 +272,7 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
   /* ── Live progress polling while the Download Manager is open ────── */
   setInterval(() => {
     const m = $('downloadsModal');
-    if (m && m.classList.contains('open')) {
+    if (m && (m.classList.contains('open') || document.body.classList.contains('internal-active') && currentInternalUrl === 'dab://downloads')) {
       send('list_downloads');
       send('list_torrents');
     }

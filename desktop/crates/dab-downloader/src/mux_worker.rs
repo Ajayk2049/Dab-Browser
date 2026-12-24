@@ -9,10 +9,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 
-/// Downloads separate video and audio streams into temp files sequentially
-/// (avoids concurrent-session HTTP 403s from `googlevideo.com`), reporting
-/// combined progress on a single `DownloadItem`, then losslessly muxes them
-/// into `final_path` via `dab-muxer` and removes both temp files.
+/// Mirrors Dab Browser Android (`DownloadEngine.kt`): single sequential
+/// connection using bounded Range slices avoids `googlevideo.com` per-stream
+/// throttling (especially the ~97% audio slowdown) without triggering 403s.
+const VIDEO_SLICE_BYTES: u64 = 4 * 1024 * 1024; // 4 MiB
+const AUDIO_SLICE_BYTES: u64 = 1 * 1024 * 1024; // 1 MiB
+
 pub(crate) async fn run_muxed_download(
     client: Client,
     video_url: String,
@@ -38,50 +40,27 @@ pub(crate) async fn run_muxed_download(
     let v_tmp = tmp_dir.join(format!("{id}.video.{ext}"));
     let a_tmp = tmp_dir.join(format!(
         "{id}.audio.{}",
-        if ext.eq_ignore_ascii_case("webm") {
-            "webm"
-        } else {
-            "m4a"
-        }
+        if ext.eq_ignore_ascii_case("webm") { "webm" } else { "m4a" }
     ));
 
+    let v_clen = extract_query_clen(&video_url);
+    let a_clen = extract_query_clen(&audio_url);
+    let downloaded = Arc::new(AtomicU64::new(0));
+    let total_known = Arc::new(AtomicU64::new(v_clen.unwrap_or(0) + a_clen.unwrap_or(0)));
     {
         let mut g = item_arc.lock().unwrap();
         g.status = DownloadStatus::Downloading;
+        if let (Some(vc), Some(ac)) = (v_clen, a_clen) {
+            g.total_bytes = Some(vc + ac);
+        }
     }
 
-    let downloaded = Arc::new(AtomicU64::new(0));
-    let total_known = Arc::new(AtomicU64::new(0));
     let stop_reporter = Arc::new(AtomicBool::new(false));
-    let reporter = spawn_reporter(
-        downloaded.clone(),
-        total_known.clone(),
-        stop_reporter.clone(),
-        item_arc.clone(),
-    );
+    let reporter = spawn_reporter(downloaded.clone(), total_known.clone(), stop_reporter.clone(), item_arc.clone());
 
-    let v_res = download_stream(
-        &client,
-        "video",
-        &video_url,
-        &v_tmp,
-        &downloaded,
-        &total_known,
-        &cancel_flag,
-    )
-    .await;
-
+    let v_res = download_stream(&client, "video", &video_url, &v_tmp, v_clen, VIDEO_SLICE_BYTES, &downloaded, &total_known, &cancel_flag).await;
     let download_result = if v_res.is_ok() && !cancel_flag.load(Ordering::Relaxed) {
-        download_stream(
-            &client,
-            "audio",
-            &audio_url,
-            &a_tmp,
-            &downloaded,
-            &total_known,
-            &cancel_flag,
-        )
-        .await
+        download_stream(&client, "audio", &audio_url, &a_tmp, a_clen, AUDIO_SLICE_BYTES, &downloaded, &total_known, &cancel_flag).await
     } else {
         v_res
     };
@@ -101,15 +80,11 @@ pub(crate) async fn run_muxed_download(
         g.speed_bps = 0;
     }
 
-    let v_for_mux = v_tmp.clone();
-    let a_for_mux = a_tmp.clone();
-    let out_for_mux = final_path.clone();
-    let mux_res = tokio::task::spawn_blocking(move || {
-        dab_muxer::mux(&v_for_mux, &a_for_mux, &out_for_mux)
-    })
-    .await
-    .map_err(|e| DownloadError::Io(std::io::Error::other(format!("mux task join: {e}"))))?
-    .map_err(|e| DownloadError::Io(std::io::Error::other(format!("mux failed: {e}"))));
+    let (v_for_mux, a_for_mux, out_for_mux) = (v_tmp.clone(), a_tmp.clone(), final_path.clone());
+    let mux_res = tokio::task::spawn_blocking(move || dab_muxer::mux(&v_for_mux, &a_for_mux, &out_for_mux))
+        .await
+        .map_err(|e| DownloadError::Io(std::io::Error::other(format!("mux task join: {e}"))))?
+        .map_err(|e| DownloadError::Io(std::io::Error::other(format!("mux failed: {e}"))));
 
     let _ = tokio::fs::remove_file(&v_tmp).await;
     let _ = tokio::fs::remove_file(&a_tmp).await;
@@ -123,37 +98,40 @@ pub(crate) async fn run_muxed_download(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn download_stream(
     client: &Client,
     label: &str,
     url: &str,
     path: &Path,
+    known_len: Option<u64>,
+    slice_bytes: u64,
     downloaded: &Arc<AtomicU64>,
     total_known: &Arc<AtomicU64>,
     cancel_flag: &Arc<AtomicBool>,
 ) -> Result<(), DownloadError> {
-    // First try plain GET (matching single-stream worker behavior); if rejected
-    // with 403, retry once with `Range: bytes=0-`.
+    if let Some(total) = known_len.filter(|&n| n > slice_bytes) {
+        if let Ok(true) = download_sliced(client, url, path, total, slice_bytes, downloaded, cancel_flag).await {
+            return Ok(());
+        }
+        // Reset partial progress before falling back to plain GET.
+        downloaded.store(downloaded.load(Ordering::Relaxed).saturating_sub(
+            tokio::fs::metadata(path).await.map(|m| m.len()).unwrap_or(0),
+        ), Ordering::Relaxed);
+    }
+
     let mut resp = apply_headers(client.get(url), url).send().await?;
     if resp.status().as_u16() == 403 {
-        resp = apply_headers(client.get(url).header(RANGE, "bytes=0-"), url)
-            .send()
-            .await?;
+        resp = apply_headers(client.get(url).header(RANGE, "bytes=0-"), url).send().await?;
     }
     if !resp.status().is_success() {
-        eprintln!(
-            "[dab-mux] {label} stream returned HTTP {} (has_c_visionos={}, has_c_vr={}, has_c_ios={}, has_c_android={})",
-            resp.status().as_u16(),
-            url.contains("c=VISIONOS"),
-            url.contains("c=ANDROID_VR"),
-            url.contains("c=IOS"),
-            url.contains("c=ANDROID"),
-        );
+        eprintln!("[dab-mux] {label} stream returned HTTP {}", resp.status().as_u16());
     }
     let resp = resp.error_for_status()?;
-
-    if let Some(len) = extract_total_len(&resp) {
-        total_known.fetch_add(len, Ordering::Relaxed);
+    if known_len.is_none() {
+        if let Some(len) = extract_total_len(&resp) {
+            total_known.fetch_add(len, Ordering::Relaxed);
+        }
     }
 
     let mut file = tokio::fs::File::create(path).await?;
@@ -170,12 +148,62 @@ async fn download_stream(
     Ok(())
 }
 
+async fn download_sliced(
+    client: &Client,
+    url: &str,
+    path: &Path,
+    total: u64,
+    slice_bytes: u64,
+    downloaded: &Arc<AtomicU64>,
+    cancel_flag: &Arc<AtomicBool>,
+) -> Result<bool, DownloadError> {
+    let mut file = tokio::fs::File::create(path).await?;
+    let mut offset = 0u64;
+    while offset < total {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Ok(true);
+        }
+        let end = (offset + slice_bytes - 1).min(total - 1);
+        let range = format!("bytes={offset}-{end}");
+        let resp = apply_headers(client.get(url).header(RANGE, range), url).send().await?;
+        if resp.status().as_u16() == 403 {
+            return Ok(false);
+        }
+        let resp = resp.error_for_status()?;
+        let is_full_200 = resp.status().as_u16() == 200;
+        let mut stream = resp.bytes_stream();
+        let mut got = 0u64;
+        while let Some(chunk) = stream.next().await {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Ok(true);
+            }
+            let bytes = chunk?;
+            file.write_all(&bytes).await?;
+            let n = bytes.len() as u64;
+            got += n;
+            downloaded.fetch_add(n, Ordering::Relaxed);
+        }
+        if got == 0 {
+            return Ok(false);
+        }
+        if is_full_200 {
+            break;
+        }
+        offset += got;
+    }
+    file.flush().await?;
+    Ok(true)
+}
+
+fn extract_query_clen(url: &str) -> Option<u64> {
+    url.split(['?', '&'])
+        .find_map(|kv| kv.strip_prefix("clen="))
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|&n| n > 0)
+}
+
 fn extract_total_len(resp: &reqwest::Response) -> Option<u64> {
-    if let Some(cr) = resp
-        .headers()
-        .get(CONTENT_RANGE)
-        .and_then(|v| v.to_str().ok())
-    {
+    if let Some(cr) = resp.headers().get(CONTENT_RANGE).and_then(|v| v.to_str().ok()) {
         if let Some((_, total)) = cr.rsplit_once('/') {
             if let Ok(n) = total.parse::<u64>() {
                 if n > 0 {

@@ -132,6 +132,10 @@ pub const SCRIPTS_SETTINGS: &str = r##"
   ];
 
   function openSettingsFromMenu() {
+    if (typeof openInternalTab === 'function') {
+      openInternalTab('dab://settings');
+      return;
+    }
     openSettingsPage('homepage');
   }
 

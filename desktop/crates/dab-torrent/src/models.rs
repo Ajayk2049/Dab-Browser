@@ -38,3 +38,13 @@ pub struct TorrentItem {
     pub status: TorrentStatus,
     pub error: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TorrentFileEntry {
+    pub index: usize,
+    pub name: String,
+    pub path: PathBuf,
+    pub size_bytes: u64,
+    pub downloaded_bytes: u64,
+    pub selected: bool,
+}

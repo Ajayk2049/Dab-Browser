@@ -949,6 +949,7 @@ dependencies = [
  "dirs",
  "librqbit",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "uuid",
@@ -958,6 +959,7 @@ dependencies = [
 name = "dab-yt"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "reqwest",
  "serde",
  "serde_json",

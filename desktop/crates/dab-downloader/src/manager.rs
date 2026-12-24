@@ -180,7 +180,7 @@ impl DownloadManager {
             total_bytes: None,
             downloaded_bytes: 0,
             speed_bps: 0,
-            connections: 2,
+            connections: 1,
             supports_ranges: false,
             status: DownloadStatus::Queued,
             error: None,

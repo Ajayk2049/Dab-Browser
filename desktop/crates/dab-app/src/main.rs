@@ -5,6 +5,7 @@ mod chrome;
 mod filter_update;
 mod ipc;
 mod n_solver;
+mod po_token;
 mod state;
 mod webview_ops;
 
@@ -57,6 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let adblock = AdBlockEngine::new(settings.adblock_enabled);
     let downloader = DownloadManager::new_default();
     let torrents = TorrentManager::new_default();
+    torrents.restore_if_needed();
 
     let event_loop = EventLoopBuilder::<AppEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();

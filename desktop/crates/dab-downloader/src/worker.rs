@@ -33,6 +33,8 @@ fn yt_user_agent_for(url: &str) -> &'static str {
 pub(crate) fn apply_headers(req: reqwest::RequestBuilder, url: &str) -> reqwest::RequestBuilder {
     if is_googlevideo(url) {
         req.header(USER_AGENT, yt_user_agent_for(url))
+            .header("Accept-Encoding", "identity")
+            .header("Cookie", "SOCS=CAE=")
     } else {
         req
     }
@@ -58,6 +60,11 @@ pub(crate) async fn run_download(
         return Ok(());
     }
 
+    let effective_connections = if is_googlevideo(&url) {
+        1
+    } else {
+        requested_connections
+    };
     let head = apply_headers(client.head(&url), &url).send().await.ok();
     let (total_bytes, supports_ranges, cd_name) = if let Some(resp) = head {
         let total = resp
@@ -97,7 +104,7 @@ pub(crate) async fn run_download(
     }
 
     let use_parallel = supports_ranges
-        && requested_connections > 1
+        && effective_connections > 1
         && total_bytes.is_some_and(|t| t >= 1024 * 256);
 
     if use_parallel {
@@ -106,7 +113,7 @@ pub(crate) async fn run_download(
             &url,
             &save_path,
             total_bytes.unwrap(),
-            requested_connections as usize,
+            effective_connections as usize,
             cancel_flag,
             item_arc,
         )

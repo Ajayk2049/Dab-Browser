@@ -1,5 +1,6 @@
 pub mod models;
 pub mod n_challenge;
+pub mod pot_jnn;
 
 pub use models::{YtError, YtFormat, YtKind, YtVideo};
 
@@ -21,23 +22,9 @@ struct ClientProfile {
     platform: Option<&'static str>,
 }
 
-/// Client order mirrors Dab Browser Android's `YoutubeDownloader._clients`,
-/// preferring clients that do NOT require a GVS PO Token (`VISIONOS`, `ANDROID_VR`)
-/// before falling back to `IOS` and `ANDROID`.
+/// Client order prefers `ANDROID_VR` first because `VISIONOS` adaptive streams
+/// are frequently rejected with HTTP 403 by `googlevideo.com` on desktop.
 const CLIENT_PROFILES: &[ClientProfile] = &[
-    ClientProfile {
-        name: "VISIONOS",
-        header_id: "101",
-        version: "1.02",
-        host: "www.youtube.com",
-        user_agent: "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X;)",
-        device_make: "Apple",
-        device_model: "RealityDevice14,1",
-        os_name: "visionOS",
-        os_version: "25.6.0.23O471",
-        android_sdk: None,
-        platform: Some("MOBILE"),
-    },
     ClientProfile {
         name: "ANDROID_VR",
         header_id: "28",
@@ -50,6 +37,19 @@ const CLIENT_PROFILES: &[ClientProfile] = &[
         os_version: "12L",
         android_sdk: Some(32),
         platform: None,
+    },
+    ClientProfile {
+        name: "VISIONOS",
+        header_id: "101",
+        version: "1.02",
+        host: "www.youtube.com",
+        user_agent: "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X;)",
+        device_make: "Apple",
+        device_model: "RealityDevice14,1",
+        os_name: "visionOS",
+        os_version: "25.6.0.23O471",
+        android_sdk: None,
+        platform: Some("MOBILE"),
     },
     ClientProfile {
         name: "IOS",
@@ -87,13 +87,60 @@ pub async fn fetch(url_or_id: &str) -> Result<YtVideo, YtError> {
 
     let visitor_data = fetch_visitor_data(&video_id).await.ok();
     let mut errors = Vec::new();
+    let mut fallback: Option<YtVideo> = None;
     for profile in CLIENT_PROFILES {
         match fetch_with_profile(&video_id, profile, visitor_data.as_deref()).await {
-            Ok(video) => return Ok(video),
+            Ok(video) => {
+                // Probe one adaptive stream URL (prefers video_only) so a client
+                // returning HTTP 403 (e.g. VISIONOS without PO token) falls through
+                // to the next client (`ANDROID_VR`, `IOS`, `ANDROID`).
+                let probe_url = video
+                    .formats
+                    .iter()
+                    .find(|f| f.kind == YtKind::VideoOnly)
+                    .or_else(|| video.formats.first())
+                    .map(|f| f.url.as_str());
+                let ok = match probe_url {
+                    Some(u) => probe_stream_ok(u, profile.user_agent).await,
+                    None => true,
+                };
+                if ok {
+                    return Ok(video);
+                }
+                errors.push(format!("{}: stream probe HTTP 403", profile.name));
+                if fallback.is_none() {
+                    fallback = Some(video);
+                }
+            }
             Err(err) => errors.push(format!("{}: {err}", profile.name)),
         }
     }
+    if let Some(video) = fallback {
+        return Ok(video);
+    }
     Err(YtError::Network(errors.join(" | ")))
+}
+
+async fn probe_stream_ok(url: &str, user_agent: &str) -> bool {
+    let Ok(client) = Client::builder()
+        .user_agent(user_agent)
+        .connect_timeout(std::time::Duration::from_secs(6))
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+    else {
+        return true;
+    };
+    match client
+        .get(url)
+        .header("Accept-Encoding", "identity")
+        .header("Cookie", "SOCS=CAE=")
+        .header("Range", "bytes=0-65535")
+        .send()
+        .await
+    {
+        Ok(resp) => resp.status().as_u16() != 403,
+        Err(_) => true,
+    }
 }
 
 async fn fetch_visitor_data(video_id: &str) -> Result<String, YtError> {
@@ -174,6 +221,9 @@ async fn fetch_with_profile(
     let response = client
         .post(&endpoint)
         .header("Content-Type", "application/json")
+        .header("Origin", format!("https://{}", profile.host))
+        .header("Referer", format!("https://{}/", profile.host))
+        .header("Cookie", "SOCS=CAE=")
         .header("X-YouTube-Client-Name", profile.header_id)
         .header("X-YouTube-Client-Version", profile.version)
         .body(body.to_string())

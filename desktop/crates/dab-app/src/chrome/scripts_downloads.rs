@@ -63,6 +63,10 @@ pub const SCRIPTS_DOWNLOADS: &str = r##"
 
   function openDownloads(source) {
     if (source) dlSource = source;
+    if (typeof openInternalTab === 'function') {
+      openInternalTab('dab://downloads');
+      return;
+    }
     openModal('downloadsModal');
   }
 
@@ -121,14 +125,14 @@ pub const SCRIPTS_DOWNLOADS: &str = r##"
     const list = [];
     downloads.forEach((d, i) => list.push({
       kind: 'download', key: 'd:' + d.id, id: d.id, name: d.file_name || 'Download',
-      source: d.url || '', status: d.status || 'queued',
+      source: d.url || '', savePath: d.save_path || '', status: d.status || 'queued',
       downloaded: d.downloaded_bytes || 0, total: d.total_bytes || 0,
       speed: d.speed_bps || 0, connections: d.connections || 1,
       error: d.error || '', order: i
     }));
     torrents.forEach((t, i) => list.push({
       kind: 'torrent', key: 't:' + t.id, id: t.id, name: t.name || 'Torrent',
-      source: t.source || '', status: t.status || 'initializing',
+      source: t.source || '', savePath: t.save_dir || '', status: t.status || 'initializing',
       downloaded: t.downloaded_bytes || 0, total: t.total_bytes || 0,
       speed: t.download_bps || 0, upload: t.upload_bps || 0,
       peers: t.peers || 0, error: t.error || '', order: i
@@ -148,27 +152,37 @@ pub const SCRIPTS_DOWNLOADS: &str = r##"
     return it.status === 'completed';
   }
   function filterDownloads() {
-    const all = unifiedItems();
-    if (dlFilter === 'active') return all.filter(isActiveItem);
-    if (dlFilter === 'done') return all.filter(isDoneItem);
+    let all = unifiedItems();
+    if (dlFilter === 'active') all = all.filter(isActiveItem);
+    else if (dlFilter === 'done') all = all.filter(isDoneItem);
+    const q = ($('dlSearch') && $('dlSearch').value || '').trim().toLowerCase();
+    if (q) {
+      all = all.filter((it) =>
+        (it.name || '').toLowerCase().includes(q) ||
+        (it.source || '').toLowerCase().includes(q));
+    }
     return all;
   }
 
   function updateDownloadsSummary() {
     const sum = $('dlSummary');
     if (!sum) return;
-    const activeDownloads = downloads.filter((d) => d.status === 'queued' || d.status === 'downloading').length;
-    const activeTorrents = torrents.filter((t) => t.status === 'initializing' || t.status === 'downloading').length;
-    const active = activeDownloads + activeTorrents;
-    const total = downloads.length + torrents.length;
+    const all = unifiedItems();
+    const activeCount = all.filter(isActiveItem).length;
+    const doneCount = all.filter(isDoneItem).length;
+    const total = all.length;
     sum.textContent = total === 0
-      ? 'Direct links, torrents and YouTube — one queue'
-      : (active > 0
-        ? `${active} active · ${total} item${total === 1 ? '' : 's'} in the queue`
-        : `${total} item${total === 1 ? '' : 's'} · queue idle`);
+      ? 'HTTP · BitTorrent · YouTube'
+      : (activeCount > 0 ? `${activeCount} active · ${total} total` : `${total} item${total === 1 ? '' : 's'} · idle`);
+    const setText = (id, v) => { const el = $(id); if (el) el.textContent = String(v); };
+    setText('dlNavAllCount', total);
+    setText('dlNavActiveCount', activeCount);
+    setText('dlNavDoneCount', doneCount);
+    const titles = { all: 'All downloads', active: 'Active downloads', done: 'Completed downloads' };
+    setText('dlPaneTitle', titles[dlFilter] || 'All downloads');
     const chip = $('dlCountChip');
     if (chip) chip.textContent = `${filterDownloads().length} of ${total}`;
-    if (lastState) $('dlPath').textContent = lastState.download_dir || '';
+    if (lastState && $('dlPath')) $('dlPath').textContent = lastState.download_dir || '';
   }
 
   window.__dabShowDownloads = function(items) {
@@ -258,6 +272,7 @@ pub const SCRIPTS_DOWNLOADS: &str = r##"
     if (isTorrent) {
       const canToggle = ['initializing', 'downloading', 'seeding', 'paused'].includes(it.status);
       if (canToggle) {
+        actions += `<button class="pill-btn sm" data-dl-action="torrent-files" data-id="${escapeAttr(it.id)}">Files</button>`;
         actions += `<button class="pill-btn sm" data-dl-action="torrent-toggle" data-id="${escapeAttr(it.id)}">${paused ? 'Resume' : 'Pause'}</button>`;
       }
       actions += `<button class="icon-btn xs subtle" title="Remove torrent" data-dl-action="torrent-remove" data-id="${escapeAttr(it.id)}">${ph('trash', 14)}</button>`;
@@ -345,16 +360,31 @@ pub const SCRIPTS_DOWNLOADS: &str = r##"
   }
 
   window.__dabYtResult = function(payload) {
+    const grabberActive = typeof grabberOpen !== 'undefined' && grabberOpen;
     const open = $('downloadsModal').classList.contains('open');
     setYtLoading(false);
     if (!payload || !payload.ok) {
       ytData = null;
       const message = (payload && payload.error) || 'Could not fetch video information. Check the link and try again.';
+      if (grabberActive && typeof renderGrabber === 'function') {
+        grabberLoading = false;
+        grabberData = null;
+        grabberError = message;
+        renderGrabber();
+        return;
+      }
       if (open) showYtError(message);
       else window.__dabToast(message);
       return;
     }
     ytData = payload.video;
+    if (grabberActive && typeof renderGrabber === 'function') {
+      grabberLoading = false;
+      grabberError = '';
+      grabberData = payload.video;
+      renderGrabber();
+      return;
+    }
     if (!open) openDownloads('youtube');
     else if (dlSource !== 'youtube') {
       dlSource = 'youtube';

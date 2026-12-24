@@ -24,9 +24,15 @@ pub enum AppEvent {
     YtFetched { payload: String },
     ExternalLink { url: String },
     PageDownload { url: String },
+    AddTorrent { source: String },
     NJobPrepared { id: String, modules: String, call: String },
     NSolverReady,
     NSolved { id: String, raw: String },
+    PotCreateReady { data_json: String },
+    PotIntegrityReady { token_bytes: Vec<u8>, ttl_secs: u64 },
+    PotSessionReady,
+    PotMinted { video_id: String, pot: Option<String> },
+    PotFailed,
     CloseWindow,
 }
 
@@ -125,6 +131,7 @@ pub struct AppState {
     pub window_fullscreen: bool,
     pub initial_url: Option<String>,
     pub n_solver: crate::n_solver::NSolverHost,
+    pub po_token: crate::po_token::PoTokenHost,
 }
 
 impl AppState {
@@ -154,6 +161,7 @@ impl AppState {
             window_fullscreen: false,
             initial_url: None,
             n_solver: crate::n_solver::NSolverHost::new(),
+            po_token: crate::po_token::PoTokenHost::new(),
         }
     }
 
@@ -258,7 +266,9 @@ impl AppState {
     pub fn sync_layout(&self, window: &Window, chrome: &WebView) {
         let size = window.inner_size().to_logical::<f64>(window.scale_factor());
         let active = self.active_tab();
-        let has_content = active.is_some_and(|t| !t.is_home && t.webview.is_some());
+        let has_content = active.is_some_and(|t| {
+            !t.is_home && !t.url.starts_with("dab://") && t.webview.is_some()
+        });
 
         let chrome_height = if has_content && !self.overlay_open {
             TOOLBAR_HEIGHT_PX
@@ -288,6 +298,10 @@ impl AppState {
 
     pub fn close_tab(&mut self, id: &str) {
         if let Some(idx) = self.tabs.iter().position(|t| t.id == id) {
+            if let Some(wv) = self.tabs[idx].webview.take() {
+                let _ = wv.set_visible(false);
+                drop(wv);
+            }
             self.tabs.remove(idx);
             if self.tabs.is_empty() {
                 let fresh = Tab::home(false);

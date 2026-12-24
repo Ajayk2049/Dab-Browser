@@ -57,7 +57,7 @@ pub const MARKUP: &str = r##"
         <span class="ph" data-ph="shield-check" data-ph-size="17"></span>
         <span class="count-badge" id="shieldBadge"></span>
       </button>
-      <button class="icon-btn" id="downloadsBtn" title="Downloads (Ctrl+J)" onclick="onDownloadsClick()">
+      <button class="icon-btn" id="downloadsBtn" title="Detected media" onclick="toggleGrabber(event)">
         <span class="ph" data-ph="download-simple" data-ph-size="17"></span>
         <span class="count-badge" id="dlBadge"></span>
       </button>
@@ -66,6 +66,22 @@ pub const MARKUP: &str = r##"
       </button>
     </div>
   </header>
+
+  <div class="grabber-backdrop" id="grabberBackdrop" onclick="closeGrabber()">
+    <div class="grabber-popover" id="grabberPopover" onclick="event.stopPropagation()">
+      <div class="grabber-head">
+        <span class="grabber-head-icon"><span class="ph" data-ph="download-simple" data-ph-size="16"></span></span>
+        <div class="grabber-head-meta">
+          <div class="grabber-title" id="grabberTitle">Detected media</div>
+          <div class="grabber-sub" id="grabberSub"></div>
+        </div>
+        <button class="icon-btn xs subtle" title="Close" onclick="closeGrabber()">
+          <span class="ph" data-ph="x" data-ph-size="14"></span>
+        </button>
+      </div>
+      <div class="grabber-body" id="grabberBody" onclick="handleGrabberClick(event)"></div>
+    </div>
+  </div>
 
   <div class="menu-backdrop" id="menuBackdrop" onclick="closeOverlays()">
     <div class="menu" onclick="event.stopPropagation()">
@@ -93,7 +109,7 @@ pub const MARKUP: &str = r##"
           <span class="ph" data-ph="bookmark-simple" data-ph-size="18"></span>
           <span>Bookmark</span>
         </button>
-        <button class="menu-quick-btn" title="Downloads (Ctrl+J)" onclick="openDownloads()">
+        <button class="menu-quick-btn" title="Downloads (Ctrl+J)" onclick="openInternalTab('dab://downloads')">
           <span class="ph" data-ph="download-simple" data-ph-size="18"></span>
           <span>Downloads</span>
         </button>
@@ -109,12 +125,12 @@ pub const MARKUP: &str = r##"
 
       <div class="menu-sep"></div>
 
-      <button class="menu-item" onclick="openDownloads()">
+      <button class="menu-item" onclick="openInternalTab('dab://downloads')">
         <span class="menu-ico"><span class="ph" data-ph="download-simple" data-ph-size="16"></span></span>
         <span class="menu-item-label">Downloads</span>
         <span class="meta"><span class="chip brand" id="menuDlChip">0 active</span><span class="shortcut">Ctrl+J</span></span>
       </button>
-      <button class="menu-item" onclick="openLibrary('bookmarks')">
+      <button class="menu-item" onclick="openInternalTab('dab://bookmarks')">
         <span class="menu-ico"><span class="ph" data-ph="bookmarks" data-ph-size="16"></span></span>
         <span class="menu-item-label">Bookmarks &amp; History</span>
         <span class="shortcut">Ctrl+H</span>
@@ -149,7 +165,7 @@ pub const MARKUP: &str = r##"
         <span class="menu-item-label">Ad blocker</span>
         <span class="meta"><span class="chip success" id="menuAdblockState">On</span></span>
       </button>
-      <button class="menu-item" id="menuSettingsBtn" onclick="openSettingsFromMenu()">
+      <button class="menu-item" id="menuSettingsBtn" onclick="openInternalTab('dab://settings')">
         <span class="menu-ico"><span class="ph" data-ph="gear-six" data-ph-size="16"></span></span>
         <span class="menu-item-label">Settings</span>
         <span class="shortcut">Ctrl+,</span>

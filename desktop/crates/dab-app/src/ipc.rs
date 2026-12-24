@@ -29,6 +29,10 @@ pub enum IpcCommand {
     NewTab {
         is_private: bool,
     },
+    OpenInternalTab {
+        url: String,
+    },
+    PickTorrentFile,
     SwitchTab {
         id: String,
     },
@@ -86,6 +90,8 @@ pub enum IpcCommand {
         video_url: String,
         audio_url: String,
         file_name: String,
+        #[serde(default)]
+        video_id: Option<String>,
     },
     CancelDownload {
         id: String,
@@ -108,6 +114,19 @@ pub enum IpcCommand {
     },
     RemoveTorrent {
         id: String,
+        #[serde(default)]
+        delete_files: bool,
+    },
+    ListTorrentFiles {
+        id: String,
+    },
+    SetTorrentFiles {
+        id: String,
+        file_indices: Vec<usize>,
+    },
+    OpenTorrentFile {
+        id: String,
+        file_index: usize,
     },
     ListTorrents,
     OpenTorrentsDir,
@@ -176,6 +195,22 @@ pub fn handle_command(
         IpcCommand::Home => go_home(state, window, chrome),
         IpcCommand::NewTab { is_private } => {
             open_new_tab(state, window, chrome, is_private);
+        }
+        IpcCommand::OpenInternalTab { url } => {
+            open_internal_tab(state, window, chrome, &url);
+        }
+        IpcCommand::PickTorrentFile => {
+            let proxy_bg = proxy.clone();
+            std::thread::spawn(move || {
+                if let Some(path) = rfd::FileDialog::new()
+                    .set_title("Open .torrent file")
+                    .add_filter("BitTorrent files", &["torrent"])
+                    .pick_file()
+                {
+                    let source = path.to_string_lossy().to_string();
+                    let _ = proxy_bg.send_event(AppEvent::AddTorrent { source });
+                }
+            });
         }
         IpcCommand::SwitchTab { id } => {
             if state.tabs.iter().any(|t| t.id == id) {
@@ -371,16 +406,29 @@ pub fn handle_command(
             video_url,
             audio_url,
             file_name,
+            video_id,
         } => {
-            match state
-                .downloader
-                .start_muxed_download(&video_url, &audio_url, &file_name)
-            {
-                Ok(item) => toast(chrome, &format!("Downloading & muxing {}", item.file_name)),
-                Err(e) => toast(chrome, &format!("Download failed: {e}")),
+            if let Some(vid) = video_id.filter(|v| !v.is_empty()) {
+                if let Some(pot) = state.po_token.cached(&vid).map(str::to_string) {
+                    let v = dab_yt::pot_jnn::append_pot_param(&video_url, &pot);
+                    let a = dab_yt::pot_jnn::append_pot_param(&audio_url, &pot);
+                    start_muxed_internal(state, chrome, &v, &a, &file_name);
+                } else {
+                    toast(chrome, "Minting YouTube stream token…");
+                    state.po_token.request_mint(
+                        window,
+                        proxy,
+                        vid,
+                        crate::po_token::PendingPotJob::Muxed {
+                            video_url,
+                            audio_url,
+                            file_name,
+                        },
+                    );
+                }
+            } else {
+                start_muxed_internal(state, chrome, &video_url, &audio_url, &file_name);
             }
-            push_downloads(state, chrome);
-            state.push_state(chrome);
         }
         IpcCommand::CancelDownload { id } => {
             let _ = state.downloader.cancel(&id);
@@ -427,10 +475,32 @@ pub fn handle_command(
             push_torrents(state, chrome);
             state.push_state(chrome);
         }
-        IpcCommand::RemoveTorrent { id } => {
-            let _ = state.torrents.remove(&id);
+        IpcCommand::RemoveTorrent { id, delete_files } => {
+            let _ = state.torrents.remove(&id, delete_files);
             push_torrents(state, chrome);
             state.push_state(chrome);
+        }
+        IpcCommand::ListTorrentFiles { id } => {
+            match state.torrents.list_files(&id) {
+                Ok(files) => {
+                    if let Ok(json) = serde_json::to_string(&serde_json::json!({ "id": id, "files": files })) {
+                        let _ = chrome.evaluate_script(&format!("window.__dabShowTorrentFiles && window.__dabShowTorrentFiles({json});"));
+                    }
+                }
+                Err(e) => toast(chrome, &format!("Could not list torrent files: {e}")),
+            }
+        }
+        IpcCommand::SetTorrentFiles { id, file_indices } => {
+            if let Err(e) = state.torrents.set_selected_files(&id, file_indices) {
+                toast(chrome, &format!("Could not update torrent files: {e}"));
+            }
+        }
+        IpcCommand::OpenTorrentFile { id, file_index } => {
+            match state.torrents.get_file_path(&id, file_index) {
+                Ok(path) if path.exists() => open_file(&path),
+                Ok(_) => toast(chrome, "File has not been downloaded yet"),
+                Err(e) => toast(chrome, &format!("Could not open torrent file: {e}")),
+            }
         }
         IpcCommand::ListTorrents => push_torrents(state, chrome),
         IpcCommand::OpenTorrentsDir => open_folder(state.torrents.output_dir()),
@@ -633,6 +703,16 @@ pub fn handle_app_event(
                 }
             }
         },
+        AppEvent::AddTorrent { source } => {
+            if state.settings.download_confirm_torrent {
+                prompt_download_confirm(
+                    chrome,
+                    serde_json::json!({ "kind": "torrent", "source": source }),
+                );
+            } else {
+                add_torrent_internal(state, chrome, &source);
+            }
+        }
         AppEvent::PageDownload { url } => {
             let connections = state.settings.download_parts.clamp(1, 16) as u8;
             if state.settings.download_confirm_direct {
@@ -682,6 +762,26 @@ pub fn handle_app_event(
             }
         }
         AppEvent::Ipc(raw) => handle_command(state, window, chrome, &raw, proxy),
+        AppEvent::PotCreateReady { data_json } => {
+            state.po_token.on_create_ready(&data_json);
+        }
+        AppEvent::PotIntegrityReady {
+            token_bytes,
+            ttl_secs,
+        } => {
+            state.po_token.on_integrity_ready(&token_bytes, ttl_secs);
+        }
+        AppEvent::PotSessionReady => {
+            state.po_token.on_session_ready();
+        }
+        AppEvent::PotMinted { video_id, pot } => {
+            let jobs = state.po_token.take_minted(&video_id, pot.clone());
+            dispatch_pot_jobs(state, chrome, jobs, pot.as_deref());
+        }
+        AppEvent::PotFailed => {
+            let jobs = state.po_token.fail_all();
+            dispatch_pot_jobs(state, chrome, jobs, None);
+        }
         AppEvent::CloseWindow => {}
     }
 }
@@ -925,6 +1025,10 @@ fn go_home(state: &mut AppState, window: &Window, chrome: &WebView) {
     state.pause_active_media();
     state.overlay_open = false;
     if let Some(tab) = state.active_tab_mut() {
+        if let Some(wv) = tab.webview.take() {
+            let _ = wv.set_visible(false);
+            drop(wv);
+        }
         tab.is_home = true;
         tab.url = "dab://home".to_string();
         tab.title = if tab.is_private {
@@ -937,6 +1041,50 @@ fn go_home(state: &mut AppState, window: &Window, chrome: &WebView) {
     }
     state.sync_layout(window, chrome);
     state.push_state(chrome);
+    state.save_session();
+}
+
+fn open_internal_tab(state: &mut AppState, window: &Window, chrome: &WebView, raw_url: &str) {
+    let url = match raw_url.trim().to_ascii_lowercase().as_str() {
+        "dab://downloads" => "dab://downloads",
+        "dab://settings" => "dab://settings",
+        "dab://bookmarks" => "dab://bookmarks",
+        "dab://history" => "dab://history",
+        _ => {
+            go_home(state, window, chrome);
+            return;
+        }
+    };
+    let title = match url {
+        "dab://downloads" => "Downloads",
+        "dab://settings" => "Settings",
+        "dab://bookmarks" => "Bookmarks",
+        "dab://history" => "History",
+        _ => "New Tab",
+    };
+    state.pause_active_media();
+    state.overlay_open = false;
+    if let Some(existing_id) = state
+        .tabs
+        .iter()
+        .find(|t| t.url == url)
+        .map(|t| t.id.clone())
+    {
+        state.active_tab_id = existing_id;
+        if let Some(t) = state.active_tab_mut() {
+            t.last_active_at = now_unix();
+        }
+    } else {
+        let mut tab = Tab::loading(url.to_string(), title.to_string(), false);
+        tab.is_home = false;
+        tab.webview = None;
+        state.active_tab_id = tab.id.clone();
+        state.tabs.push(tab);
+    }
+    state.sync_layout(window, chrome);
+    state.push_state(chrome);
+    push_downloads(state, chrome);
+    push_torrents(state, chrome);
     state.save_session();
 }
 
@@ -955,6 +1103,10 @@ fn navigate_active(
     );
     if resolved == "dab://home" {
         go_home(state, window, chrome);
+        return;
+    }
+    if resolved.starts_with("dab://") {
+        open_internal_tab(state, window, chrome, &resolved);
         return;
     }
     let Some(tab_idx) = state.tabs.iter().position(|t| t.id == state.active_tab_id) else {
@@ -1006,7 +1158,7 @@ fn ensure_tab_webview(
     if state
         .tabs
         .get(tab_idx)
-        .is_none_or(|t| t.is_home || t.webview.is_some())
+        .is_none_or(|t| t.is_home || t.url.starts_with("dab://") || t.webview.is_some())
     {
         return;
     }
@@ -1050,6 +1202,10 @@ fn ensure_tab_webview(
                     || lower.starts_with("data:")
                     || lower.starts_with("blob:")
                     || lower.starts_with("javascript:"));
+            if lower.starts_with("magnet:") {
+                let _ = ext_proxy.send_event(AppEvent::AddTorrent { source: target });
+                return false;
+            }
             if external {
                 let _ = ext_proxy.send_event(AppEvent::ExternalLink { url: target });
                 return false;
@@ -1077,6 +1233,11 @@ fn ensure_tab_webview(
         .with_download_started_handler(move |url, _path| {
             if !(url.starts_with("http://") || url.starts_with("https://")) {
                 return true;
+            }
+            let path_part = url.split(['?', '#']).next().unwrap_or(&url);
+            if path_part.to_ascii_lowercase().ends_with(".torrent") {
+                let _ = download_proxy.send_event(AppEvent::AddTorrent { source: url });
+                return false;
             }
             let _ = download_proxy.send_event(AppEvent::PageDownload { url });
             false
@@ -1136,6 +1297,60 @@ fn queue_download_with_n_solver(
     start_download_internal(state, chrome, &url, connections, file_name);
 }
 
+fn start_muxed_internal(
+    state: &AppState,
+    chrome: &WebView,
+    video_url: &str,
+    audio_url: &str,
+    file_name: &str,
+) {
+    match state
+        .downloader
+        .start_muxed_download(video_url, audio_url, file_name)
+    {
+        Ok(item) => toast(chrome, &format!("Downloading & muxing {}", item.file_name)),
+        Err(e) => toast(chrome, &format!("Download failed: {e}")),
+    }
+    push_downloads(state, chrome);
+    state.push_state(chrome);
+}
+
+fn dispatch_pot_jobs(
+    state: &AppState,
+    chrome: &WebView,
+    jobs: Vec<crate::po_token::PendingPotJob>,
+    pot: Option<&str>,
+) {
+    for job in jobs {
+        match job {
+            crate::po_token::PendingPotJob::Single {
+                url,
+                connections,
+                file_name,
+            } => {
+                let final_url = pot
+                    .map(|p| dab_yt::pot_jnn::append_pot_param(&url, p))
+                    .unwrap_or(url);
+                start_download_internal(state, chrome, &final_url, connections, file_name);
+            }
+            crate::po_token::PendingPotJob::Muxed {
+                video_url,
+                audio_url,
+                file_name,
+            } => {
+                let (v, a) = match pot {
+                    Some(p) => (
+                        dab_yt::pot_jnn::append_pot_param(&video_url, p),
+                        dab_yt::pot_jnn::append_pot_param(&audio_url, p),
+                    ),
+                    None => (video_url, audio_url),
+                };
+                start_muxed_internal(state, chrome, &v, &a, &file_name);
+            }
+        }
+    }
+}
+
 fn start_download_internal(
     state: &AppState,
     chrome: &WebView,
@@ -1175,6 +1390,12 @@ fn active_webview(state: &AppState) -> Option<&WebView> {
 }
 
 fn eval_active(state: &AppState, script: &str) {
+    let is_live_web = state
+        .active_tab()
+        .is_some_and(|t| !t.is_home && !t.url.starts_with("dab://"));
+    if !is_live_web {
+        return;
+    }
     if let Some(wv) = active_webview(state) {
         let _ = wv.evaluate_script(script);
     }

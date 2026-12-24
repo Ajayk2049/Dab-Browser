@@ -7,11 +7,18 @@ mod markup_settings;
 mod phosphor_icons;
 mod scripts_core;
 mod scripts_downloads;
+mod scripts_downloads_table;
+mod scripts_grabber;
 mod scripts_overlays;
+mod scripts_pages;
 mod scripts_settings;
 mod styles_base;
+mod styles_dl_table;
+mod styles_grabber;
 mod styles_home;
+mod styles_motion;
 mod styles_overlays;
+mod styles_pages;
 mod styles_settings;
 mod styles_shell;
 
@@ -36,6 +43,10 @@ pub fn build_chrome_html() -> String {
 {home}
 {settings}
 {overlays}
+{grabber_css}
+{pages_css}
+{dl_table_css}
+{motion_css}
 </style>
 </head>
 <body>
@@ -43,6 +54,7 @@ pub fn build_chrome_html() -> String {
   <img class="overlay-stage-mark" src="__DAB_LOGO__" alt="">
 </div>
 {chrome}
+<div class="internal-page-host" id="internalPageHost"></div>
 {home_markup}
 {modals}
 {dialogs}
@@ -52,6 +64,9 @@ pub fn build_chrome_html() -> String {
 {phosphor}
 {scripts_core}
 {scripts_downloads}
+{scripts_downloads_table}
+{scripts_grabber}
+{scripts_pages}
 {scripts_settings}
 {scripts_overlays}
 </script>
@@ -61,6 +76,10 @@ pub fn build_chrome_html() -> String {
         home = styles_home::CSS_HOME,
         settings = styles_settings::CSS_SETTINGS,
         overlays = styles_overlays::CSS_OVERLAYS,
+        grabber_css = styles_grabber::CSS_GRABBER,
+        pages_css = styles_pages::CSS_PAGES,
+        dl_table_css = styles_dl_table::CSS_DL_TABLE,
+        motion_css = styles_motion::CSS_MOTION,
         chrome = markup::MARKUP,
         home_markup = markup_home::MARKUP_HOME,
         modals = markup_modals::MARKUP_MODALS,
@@ -69,6 +88,9 @@ pub fn build_chrome_html() -> String {
         phosphor = phosphor_icons::PHOSPHOR_JS,
         scripts_core = scripts_core::SCRIPTS_CORE,
         scripts_downloads = scripts_downloads::SCRIPTS_DOWNLOADS,
+        scripts_downloads_table = scripts_downloads_table::SCRIPTS_DOWNLOADS_TABLE,
+        scripts_grabber = scripts_grabber::SCRIPTS_GRABBER,
+        scripts_pages = scripts_pages::SCRIPTS_PAGES,
         scripts_settings = scripts_settings::SCRIPTS_SETTINGS,
         scripts_overlays = scripts_overlays::SCRIPTS_OVERLAYS,
     );
