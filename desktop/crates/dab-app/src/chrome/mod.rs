@@ -6,6 +6,7 @@ mod markup_modals;
 mod markup_settings;
 mod phosphor_icons;
 mod scripts_core;
+mod scripts_dossier;
 mod scripts_downloads;
 mod scripts_downloads_table;
 mod scripts_grabber;
@@ -14,6 +15,7 @@ mod scripts_pages;
 mod scripts_settings;
 mod styles_base;
 mod styles_dl_table;
+mod styles_dossier;
 mod styles_grabber;
 mod styles_home;
 mod styles_motion;
@@ -46,6 +48,7 @@ pub fn build_chrome_html() -> String {
 {grabber_css}
 {pages_css}
 {dl_table_css}
+{dossier_css}
 {motion_css}
 </style>
 </head>
@@ -64,6 +67,7 @@ pub fn build_chrome_html() -> String {
 {phosphor}
 {scripts_core}
 {scripts_downloads}
+{scripts_dossier}
 {scripts_downloads_table}
 {scripts_grabber}
 {scripts_pages}
@@ -79,6 +83,7 @@ pub fn build_chrome_html() -> String {
         grabber_css = styles_grabber::CSS_GRABBER,
         pages_css = styles_pages::CSS_PAGES,
         dl_table_css = styles_dl_table::CSS_DL_TABLE,
+        dossier_css = styles_dossier::CSS_DOSSIER,
         motion_css = styles_motion::CSS_MOTION,
         chrome = markup::MARKUP,
         home_markup = markup_home::MARKUP_HOME,
@@ -88,6 +93,7 @@ pub fn build_chrome_html() -> String {
         phosphor = phosphor_icons::PHOSPHOR_JS,
         scripts_core = scripts_core::SCRIPTS_CORE,
         scripts_downloads = scripts_downloads::SCRIPTS_DOWNLOADS,
+        scripts_dossier = scripts_dossier::SCRIPTS_DOSSIER,
         scripts_downloads_table = scripts_downloads_table::SCRIPTS_DOWNLOADS_TABLE,
         scripts_grabber = scripts_grabber::SCRIPTS_GRABBER,
         scripts_pages = scripts_pages::SCRIPTS_PAGES,

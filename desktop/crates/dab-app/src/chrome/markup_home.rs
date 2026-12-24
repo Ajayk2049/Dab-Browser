@@ -21,10 +21,6 @@ pub const MARKUP_HOME: &str = r##"
             <span class="ledger-num" id="homeHistoryCount">0</span>
             <span class="ledger-label">History</span>
           </button>
-          <div class="ledger-cell static">
-            <span class="ledger-num" id="homeBlockedCount">0</span>
-            <span class="ledger-label" id="homeShieldChip">Shield on</span>
-          </div>
         </div>
       </div>
 
@@ -42,7 +38,7 @@ pub const MARKUP_HOME: &str = r##"
         <div class="quick-grid" id="quickLinks"></div>
       </section>
 
-      <div class="home-split" id="homeSplit">
+      <div class="home-split single" id="homeSplit">
         <section class="home-panel" id="homeBookmarksSection">
           <div class="section-head">
             <div class="section-title">
@@ -52,17 +48,6 @@ pub const MARKUP_HOME: &str = r##"
             <button class="section-link" id="seeAllBookmarks" onclick="openLibrary('bookmarks')">See all</button>
           </div>
           <div class="home-list" id="homeBookmarks"></div>
-        </section>
-
-        <section class="home-panel" id="homeRecentSection">
-          <div class="section-head">
-            <div class="section-title">
-              <h2>Recent</h2>
-              <span>From your history</span>
-            </div>
-            <button class="section-link" id="seeAllHistory" onclick="openLibrary('history')">See all</button>
-          </div>
-          <div class="home-list" id="homeRecent"></div>
         </section>
       </div>
 

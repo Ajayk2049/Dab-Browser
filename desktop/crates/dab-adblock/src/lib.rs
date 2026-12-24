@@ -82,6 +82,40 @@ impl AdBlockEngine {
         count as usize
     }
 
+    /// Serializes the compiled FlatBuffers rule engine to disk so future
+    /// startups skip re-parsing raw EasyList text (mirrors Brave Shields).
+    pub fn save_cache(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let bytes = self
+            .engine
+            .read()
+            .map(|e| e.serialize())
+            .unwrap_or_default();
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(path, bytes)
+    }
+
+    /// Loads a previously serialized FlatBuffers rule engine from disk.
+    pub fn load_cache(&self, path: &std::path::Path, rule_count: u64) -> bool {
+        let Ok(bytes) = std::fs::read(path) else {
+            return false;
+        };
+        let mut fresh = Engine::new_with_filter_set(FilterSet::new(false));
+        if fresh.deserialize(&bytes).is_err() {
+            return false;
+        }
+        if let Ok(mut guard) = self.engine.write() {
+            *guard = fresh;
+            self.rule_count.store(rule_count, Ordering::Relaxed);
+            return true;
+        }
+        false
+    }
+
     /// Returns `true` when `url` should be blocked for the given source page and resource type.
     pub fn should_block(&self, url: &str, source_url: &str, request_type: &str) -> bool {
         if !self.is_enabled() {
@@ -104,6 +138,35 @@ impl AdBlockEngine {
     /// Returns `true` when a top-level navigation should be blocked.
     pub fn should_block_navigation(&self, url: &str) -> bool {
         self.should_block(url, url, "document")
+    }
+
+    /// Returns site-specific cosmetic CSS rules (`display: none !important`) from
+    /// loaded filter lists. Returns an empty string on YouTube so the dedicated
+    /// YouTube ad blocker stays untouched.
+    pub fn cosmetic_css(&self, url: &str) -> String {
+        if !self.is_enabled() || !(url.starts_with("http://") || url.starts_with("https://")) {
+            return String::new();
+        }
+        let lower = url.to_ascii_lowercase();
+        if lower.contains("youtube.com") || lower.contains("youtu.be") {
+            return String::new();
+        }
+        let Ok(guard) = self.engine.read() else {
+            return String::new();
+        };
+        let res = guard.url_cosmetic_resources(url);
+        if res.hide_selectors.is_empty() {
+            return String::new();
+        }
+        let mut out = String::new();
+        for (i, sel) in res.hide_selectors.iter().take(400).enumerate() {
+            if i > 0 {
+                out.push_str(",\n");
+            }
+            out.push_str(sel);
+        }
+        out.push_str(" { display: none !important; visibility: hidden !important; }");
+        out
     }
 }
 

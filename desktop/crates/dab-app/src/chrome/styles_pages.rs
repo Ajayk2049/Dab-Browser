@@ -191,25 +191,49 @@ pub const CSS_PAGES: &str = r##"
     gap: 4px;
   }
   .torrent-file-row {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    padding: 4px 6px;
+    padding: 6px 8px;
     border-radius: var(--r-sm);
   }
   .torrent-file-row:hover { background: var(--hover); }
+  .torrent-file-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .torrent-file-name {
-    flex: 1;
-    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    font-weight: 500;
+  }
+  .torrent-file-prog {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tfile-bar {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--surface-high);
+    overflow: hidden;
+    min-width: 48px;
+  }
+  .tfile-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--on-surface);
+    opacity: 0.78;
+    border-radius: 2px;
+    transition: width 220ms ease;
   }
   .torrent-file-size {
     color: var(--on-muted);
-    font-size: 11px;
+    font-family: var(--mono);
+    font-size: 10px;
     flex-shrink: 0;
+    white-space: nowrap;
   }
   .dl-pick-btn { flex-shrink: 0; }
 

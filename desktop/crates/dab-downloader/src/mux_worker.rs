@@ -111,13 +111,19 @@ async fn download_stream(
     cancel_flag: &Arc<AtomicBool>,
 ) -> Result<(), DownloadError> {
     if let Some(total) = known_len.filter(|&n| n > slice_bytes) {
-        if let Ok(true) = download_sliced(client, url, path, total, slice_bytes, downloaded, cancel_flag).await {
-            return Ok(());
+        match download_sliced(client, url, path, total, slice_bytes, downloaded, cancel_flag).await {
+            Ok(true) => return Ok(()),
+            Ok(false) => {
+                // Only fall back to plain GET when slice 0 returned 403/empty.
+                downloaded.store(
+                    downloaded.load(Ordering::Relaxed).saturating_sub(
+                        tokio::fs::metadata(path).await.map(|m| m.len()).unwrap_or(0),
+                    ),
+                    Ordering::Relaxed,
+                );
+            }
+            Err(e) => return Err(e),
         }
-        // Reset partial progress before falling back to plain GET.
-        downloaded.store(downloaded.load(Ordering::Relaxed).saturating_sub(
-            tokio::fs::metadata(path).await.map(|m| m.len()).unwrap_or(0),
-        ), Ordering::Relaxed);
     }
 
     let mut resp = apply_headers(client.get(url), url).send().await?;
@@ -167,7 +173,14 @@ async fn download_sliced(
         let range = format!("bytes={offset}-{end}");
         let resp = apply_headers(client.get(url).header(RANGE, range), url).send().await?;
         if resp.status().as_u16() == 403 {
-            return Ok(false);
+            // Only fall back to plain GET if the very first slice failed;
+            // mid-stream 403s indicate YouTube's GVS ~24 MiB PO-token wall.
+            if offset == 0 {
+                return Ok(false);
+            }
+            return Err(DownloadError::Io(std::io::Error::other(format!(
+                "HTTP 403 at byte {offset} / {total} (YouTube GVS PO-token wall)"
+            ))));
         }
         let resp = resp.error_for_status()?;
         let is_full_200 = resp.status().as_u16() == 200;

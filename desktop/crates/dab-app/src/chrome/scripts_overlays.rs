@@ -230,6 +230,11 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
     const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (target && target.isContentEditable);
 
     if (e.key === 'Escape') {
+      if ($('downloadDossierModal')?.classList.contains('open')) {
+        if ($('dossierPickerView') && !$('dossierPickerView').hidden) { closeDossierFilePicker(); return; }
+        closeDossier();
+        return;
+      }
       if ($('confirmModal').classList.contains('open')) { closeConfirm(); return; }
       if ($('grabberBackdrop')?.classList.contains('open')) { closeGrabber(); return; }
       if ($('dlInspector')?.classList.contains('open')) { closeInspector(); return; }
@@ -270,11 +275,16 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
   });
 
   /* ── Live progress polling while the Download Manager is open ────── */
+  let dlPollTick = 0;
   setInterval(() => {
     const m = $('downloadsModal');
     if (m && (m.classList.contains('open') || document.body.classList.contains('internal-active') && currentInternalUrl === 'dab://downloads')) {
       send('list_downloads');
       send('list_torrents');
+      dlPollTick += 1;
+      if (dlPollTick % 2 === 0 && typeof selectedDlKey === 'string' && selectedDlKey.startsWith('t:')) {
+        send('list_torrent_files', { id: selectedDlKey.slice(2), silent: true });
+      }
     }
   }, 500);
 

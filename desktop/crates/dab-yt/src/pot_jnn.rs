@@ -9,6 +9,74 @@ const JNN_API_KEY: &str = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
 const JNN_SITE_KEY: &str = "O43z0dpjhgX20SCx4KAo";
 pub const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+/// Fetches YouTube `visitorData` matching Android's `YoutubeDownloader._obtainVisitorData`:
+/// tries `POST /youtubei/v1/visitor_id` first, then falls back to watch page HTML.
+pub async fn fetch_visitor_data(video_id: &str) -> Result<String, YtError> {
+    let client = Client::builder()
+        .user_agent(CHROME_UA)
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| YtError::Network(e.to_string()))?;
+
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "WEB",
+                "clientVersion": "2.20260708.05.00",
+                "clientScreen": "WATCH"
+            }
+        }
+    })
+    .to_string();
+    if let Ok(resp) = client
+        .post("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+        .header("Content-Type", "application/json")
+        .header("Referer", "https://www.youtube.com/")
+        .header("Cookie", "SOCS=CAE=")
+        .header("X-YouTube-Client-Name", "1")
+        .header("X-YouTube-Client-Version", "2.20260708.05.00")
+        .body(body)
+        .send()
+        .await
+    {
+        if let Ok(text) = resp.text().await {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                if let Some(vd) = v
+                    .pointer("/responseContext/visitorData")
+                    .and_then(|x| x.as_str())
+                    .filter(|s| !s.is_empty())
+                {
+                    return Ok(vd.to_string());
+                }
+            }
+        }
+    }
+
+    let html = client
+        .get(format!("https://www.youtube.com/watch?v={video_id}"))
+        .header("Cookie", "SOCS=CAE=")
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .send()
+        .await
+        .map_err(|e| YtError::Network(e.to_string()))?
+        .text()
+        .await
+        .map_err(|e| YtError::Network(e.to_string()))?;
+    for marker in ["\"VISITOR_DATA\":\"", "\"visitorData\":\""] {
+        if let Some(pos) = html.find(marker) {
+            let rest = &html[pos + marker.len()..];
+            if let Some(end) = rest.find('"') {
+                let value = &rest[..end];
+                if !value.is_empty() {
+                    return Ok(value.to_string());
+                }
+            }
+        }
+    }
+    Err(YtError::Network("visitorData not found".into()))
+}
+
 /// Calls YouTube's JNN `/Create` endpoint and returns the normalized BotGuard JSON payload.
 pub async fn fetch_create_payload() -> Result<String, YtError> {
     let body = json!([JNN_SITE_KEY]).to_string();
@@ -31,14 +99,23 @@ pub async fn fetch_integrity_token(botguard_response: &str) -> Result<(Vec<u8>, 
     Ok((bytes, ttl_secs))
 }
 
-/// Appends `&pot=<token>` using raw string concatenation so signed `sparams`
-/// remain untouched (mirrors Dab Browser Android).
+/// Appends URL-encoded `&pot=<token>` using raw string concatenation so signed
+/// `sparams` remain untouched (mirrors Android `Uri.encodeQueryComponent`).
 pub fn append_pot_param(url: &str, pot_token: &str) -> String {
     if pot_token.is_empty() || url.contains("pot=") {
         return url.to_string();
     }
+    let encoded: String = pot_token
+        .bytes()
+        .flat_map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                vec![b as char]
+            }
+            _ => format!("%{b:02X}").chars().collect(),
+        })
+        .collect();
     let sep = if url.contains('?') { '&' } else { '?' };
-    format!("{url}{sep}pot={pot_token}")
+    format!("{url}{sep}pot={encoded}")
 }
 
 /// Encodes raw PoToken bytes as URL-safe Base64 (matching Android `PoTokenProvider.kt`).

@@ -5,6 +5,28 @@ pub const CSS_OVERLAYS: &str = r#"
     align-items: center; justify-content: center; background: transparent;
     pointer-events: none;
   }
+  .menu-quick-btn.adblock-quick .adblock-ring {
+    width: 28px; height: 28px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1.5px solid transparent; background: transparent; color: var(--on-muted);
+    transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  .menu-quick-btn.adblock-quick.enabled .adblock-ring {
+    background: rgba(163, 217, 119, 0.22);
+    border-color: #93C572;
+    color: #93C572;
+  }
+  html[data-theme="light"] .menu-quick-btn.adblock-quick.enabled .adblock-ring {
+    background: rgba(147, 197, 114, 0.24);
+    border-color: #6B9E4E;
+    color: #55843A;
+  }
+  .menu-quick-btn.adblock-quick.enabled > span:last-child {
+    color: #93C572;
+  }
+  html[data-theme="light"] .menu-quick-btn.adblock-quick.enabled > span:last-child {
+    color: #55843A;
+  }
   .overlay-stage-mark { width: 170px; height: 170px; object-fit: contain; opacity: 0.055; filter: var(--logo-filter); }
 
   /* ── Modal Foundation ─────────────────────────────────────────────── */

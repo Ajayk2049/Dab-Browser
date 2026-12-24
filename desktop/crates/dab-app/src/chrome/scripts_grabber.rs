@@ -16,12 +16,6 @@ pub const SCRIPTS_GRABBER: &str = r##"
   function toggleGrabber(e) {
     if (e) e.stopPropagation();
     const state = lastState;
-    const detected = hasDetectableMedia(state);
-    if (!detected) {
-      closeGrabber();
-      window.__dabToast && window.__dabToast('No downloadable media detected on this page');
-      return;
-    }
     if (grabberOpen) {
       closeGrabber();
       return;
@@ -34,6 +28,17 @@ pub const SCRIPTS_GRABBER: &str = r##"
     const btn = $('downloadsBtn');
     if (btn) btn.classList.add('open');
     setOverlay(true);
+
+    if (!hasDetectableMedia(state)) {
+      grabberUrl = '';
+      grabberData = null;
+      grabberError = '';
+      grabberLoading = false;
+      $('grabberTitle').textContent = 'No media detected';
+      $('grabberSub').textContent = (state && !state.active_is_home ? (hostOf(state.active_url) || '') : 'Open a page with video or audio');
+      $('grabberBody').innerHTML = `<div class="grabber-state"><span>No downloadable files were detected on this page.</span></div>`;
+      return;
+    }
 
     const activeUrl = (state && state.active_url) || '';
     if (grabberUrl !== activeUrl || (!grabberData && !grabberLoading)) {
@@ -69,13 +74,13 @@ pub const SCRIPTS_GRABBER: &str = r##"
     if (grabberLoading) {
       title.textContent = 'Scanning page media…';
       sub.textContent = hostOf(grabberUrl) || 'YouTube';
-      body.innerHTML = `<div class="grabber-state">${ph('spinner', 18)}<span>Fetching downloadable formats…</span></div>`;
+      body.innerHTML = `<div class="grabber-state"><span class="grabber-spinner" aria-label="Loading"></span><span>Fetching downloadable files…</span></div>`;
       return;
     }
     if (grabberError) {
       title.textContent = 'Could not load files';
       sub.textContent = hostOf(grabberUrl) || '';
-      body.innerHTML = `<div class="grabber-state">${ph('warning-circle', 18)}<span>${escapeHtml(grabberError)}</span></div>`;
+      body.innerHTML = `<div class="grabber-state"><span>${escapeHtml(grabberError)}</span></div>`;
       return;
     }
     if (!grabberData || !Array.isArray(grabberData.formats) || !grabberData.formats.length) {

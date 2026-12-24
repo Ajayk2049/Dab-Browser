@@ -98,12 +98,20 @@ pub const SCRIPTS_PAGES: &str = r##"
       return;
     }
     panel.innerHTML = files.map((f) => {
-      const done = f.downloaded_bytes >= f.size_bytes && f.size_bytes > 0;
+      const total = Number(f.size_bytes) || 0;
+      const got = Number(f.downloaded_bytes) || 0;
+      const pct = total > 0 ? Math.min(100, (got / total) * 100) : 0;
+      const done = total > 0 && got >= total;
       return `<div class="torrent-file-row">
         <input type="checkbox" ${f.selected ? 'checked' : ''} data-tfile-check="${escapeAttr(id)}" data-tfile-idx="${f.index}">
-        <span class="torrent-file-name" title="${escapeAttr(f.name)}">${escapeHtml(f.name)}</span>
-        <span class="torrent-file-size">${formatBytes(f.downloaded_bytes)} / ${formatBytes(f.size_bytes)}</span>
-        ${done ? `<button class="pill-btn tonal sm" data-tfile-open="${escapeAttr(id)}" data-tfile-idx="${f.index}">Open</button>` : ''}
+        <div class="torrent-file-main">
+          <span class="torrent-file-name" title="${escapeAttr(f.name)}">${escapeHtml(f.name)}</span>
+          <div class="torrent-file-prog">
+            <div class="tfile-bar"><span style="width:${pct.toFixed(1)}%"></span></div>
+            <span class="torrent-file-size">${formatBytes(got)} / ${formatBytes(total)} · ${Math.round(pct)}%</span>
+          </div>
+        </div>
+        ${done ? `<button class="pill-btn tonal sm" type="button" data-tfile-open="${escapeAttr(id)}" data-tfile-idx="${f.index}">Open</button>` : ''}
       </div>`;
     }).join('');
   }
@@ -114,6 +122,10 @@ pub const SCRIPTS_PAGES: &str = r##"
     const id = cb.dataset.tfileCheck;
     const checks = Array.from(document.querySelectorAll(`[data-tfile-check="${CSS.escape(id)}"]`));
     const indices = checks.filter((c) => c.checked).map((c) => Number(c.dataset.tfileIdx));
+    if (openTorrentFiles[id]) {
+      const set = new Set(indices);
+      openTorrentFiles[id].forEach((f) => { f.selected = set.has(f.index); });
+    }
     send('set_torrent_files', { id, file_indices: indices });
   });
 

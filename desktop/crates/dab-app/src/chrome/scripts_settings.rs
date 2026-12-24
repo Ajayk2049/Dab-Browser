@@ -3,7 +3,6 @@ pub const SCRIPTS_SETTINGS: &str = r##"
   let settingsPage = 'homepage';
   let settingsStack = [];
   let settingsSearch = '';
-  let pendingTextZoom = 100;
   let renderedSettingsPage = '';
 
   const TAB_CLOSE_LABELS = {
@@ -16,11 +15,6 @@ pub const SCRIPTS_SETTINGS: &str = r##"
     { id: 'google', icon: 'magnifying-glass', label: 'Google', desc: 'https://www.google.com' },
     { id: 'youtube', icon: 'play-circle', label: 'YouTube', desc: 'https://www.youtube.com' },
     { id: 'custom', icon: 'globe-simple', label: 'Custom URL', desc: 'Open a custom web address on launch' }
-  ];
-  const APP_LINKS_MODES = [
-    { id: 'prompt', icon: 'question', label: 'Ask before opening', desc: 'Confirm before leaving Dab Browser for an external app' },
-    { id: 'always', icon: 'arrow-square-out', label: 'Open in app directly', desc: 'Launch matching external apps automatically' },
-    { id: 'browser', icon: 'globe-simple', label: 'Always keep in browser', desc: 'Block external app handoffs and stay in Dab Browser' }
   ];
   const DNS_PROVIDERS = [
     { id: 'system', icon: 'desktop', label: 'System Default (Off)', desc: 'Use Windows and network DNS' },
@@ -37,16 +31,9 @@ pub const SCRIPTS_SETTINGS: &str = r##"
     tabs: { group: 'Browsing', title: 'Tabs', subtitle: 'Automatically close inactive tabs to keep things tidy' },
     search: { group: 'Browsing', title: 'Default search engine', subtitle: 'Pick the engine that powers the omnibox' },
     downloads: { group: 'Controls', title: 'Downloads', subtitle: 'Confirmation prompts and transfer engine tuning' },
-    'app-links': { group: 'Controls', title: 'App links', subtitle: 'Decide how links to external apps are handled' },
-    media: { group: 'Controls', title: 'Media & playback', subtitle: 'Background playback and media controls' },
     dns: { group: 'Controls', title: 'Secure DNS', subtitle: 'DNS-over-HTTPS provider for this browser' },
-    theme: { group: 'Appearance', title: 'Theme', subtitle: 'Follow Windows or pick a fixed light or dark theme' },
-    'text-size': { group: 'Appearance', title: 'Text size', subtitle: 'Scale web page text for easier reading' },
-    toolbar: { group: 'Appearance', title: 'Toolbar position', subtitle: 'Where the browser toolbar sits in the window' },
-    passwords: { group: 'Extensions & Data', title: 'Passwords & Autofill', subtitle: 'Form autofill and password saving in WebView2' },
-    extensions: { group: 'Extensions & Data', title: 'Extensions', subtitle: 'Manage add-ons and web extensions' },
-    backup: { group: 'Extensions & Data', title: 'Backup & restore', subtitle: 'Export or import .dabbackup files' },
-    'clear-data': { group: 'Extensions & Data', title: 'Clear browsing data', subtitle: 'Erase history, cookies and cached files' },
+    backup: { group: 'Data', title: 'Backup & restore', subtitle: 'Export or import .dabbackup files' },
+    'clear-data': { group: 'Data', title: 'Clear browsing data', subtitle: 'Erase history, cookies and cached files' },
     about: { group: 'About', title: 'Dab Browser', subtitle: 'Desktop edition · Rust + WebView2' },
     credits: { group: 'About', title: 'Made By Ajay', subtitle: 'Behind the build' },
     repo: { group: 'About', title: 'GitHub Repo', subtitle: 'Source code and releases' }
@@ -65,25 +52,12 @@ pub const SCRIPTS_SETTINGS: &str = r##"
     if (s.download_confirm_direct) return 'Confirm direct downloads only';
     return 'Auto-start all downloads';
   }
-  function appLinksSummary(s) {
-    const m = APP_LINKS_MODES.find((x) => x.id === s.app_links_mode) || APP_LINKS_MODES[0];
-    return m.label;
-  }
   function dnsSummary(s) {
     const p = DNS_PROVIDERS.find((x) => x.id === s.secure_dns) || DNS_PROVIDERS[0];
     return p.label;
   }
-  function themeSummary(s) {
-    return { system: 'Follow system', dark: 'Dark mode', light: 'Light mode' }[s.theme_mode] || 'Follow system';
-  }
   function engineSummary(state) {
     return state.search_engine_label || 'DuckDuckGo';
-  }
-  function passwordsSummary(s) {
-    if (s.autofill_enabled && s.save_passwords) return 'Autofill & password saving on';
-    if (s.autofill_enabled) return 'Form autofill on';
-    if (s.save_passwords) return 'Password saving on';
-    return 'Autofill and password saving off';
   }
 
   const SETTINGS_NAV = [
@@ -99,24 +73,12 @@ pub const SCRIPTS_SETTINGS: &str = r##"
       group: 'Controls',
       items: [
         { id: 'downloads', icon: 'download-simple', title: 'Downloads', keywords: 'confirm torrent magnet parts connections concurrent sort youtube', meta: (s) => downloadsSummary(s) },
-        { id: 'app-links', icon: 'arrow-square-out', title: 'App links', keywords: 'external apps ask open direct browser intent', meta: (s) => appLinksSummary(s) },
-        { id: 'media', icon: 'play-circle', title: 'Media & playback', keywords: 'background play controls audio video headphones', meta: (s) => (s.background_play ? 'Background play on' : 'Background play off') },
         { id: 'dns', icon: 'shield-check', title: 'Secure DNS', keywords: 'doh cloudflare google quad9 adguard custom resolver', meta: (s) => dnsSummary(s) }
       ]
     },
     {
-      group: 'Appearance',
+      group: 'Data',
       items: [
-        { id: 'theme', icon: 'circle-half', title: 'Theme', keywords: 'dark light system mode color', meta: (s) => themeSummary(s) },
-        { id: 'text-size', icon: 'text-aa', title: 'Text size', keywords: 'font zoom scale text reading size', meta: (s) => `${s.text_zoom_percent || 100}%` },
-        { id: 'toolbar', icon: 'align-top', title: 'Toolbar position', keywords: 'toolbar top bottom address bar placement', meta: (s) => (s.toolbar_position === 'bottom' ? 'Bottom' : 'Top') }
-      ]
-    },
-    {
-      group: 'Extensions & Data',
-      items: [
-        { id: 'passwords', icon: 'key', title: 'Passwords & Autofill', keywords: 'passwords autofill forms save webview2 profile', meta: (s) => passwordsSummary(s) },
-        { id: 'extensions', icon: 'puzzle-piece', title: 'Extensions', keywords: 'add-ons addons extensions marketplace', meta: () => 'No extensions installed' },
         { id: 'backup', icon: 'floppy-disk', title: 'Backup & restore', keywords: 'export import dabbackup encrypt password restore bookmarks history settings', meta: () => 'Export or import .dabbackup files' },
         { id: 'clear-data', icon: 'broom', title: 'Clear browsing data', keywords: 'history cookies cache erase clear storage data', meta: (s, st) => `${formatCount(st.history_count)} history entries` }
       ]
@@ -278,7 +240,6 @@ pub const SCRIPTS_SETTINGS: &str = r##"
     const page = PAGE_META[settingsPage] ? settingsPage : 'homepage';
     const pageChanged = renderedSettingsPage !== page;
     const previousScroll = pane.scrollTop;
-    if (page === 'text-size') pendingTextZoom = Number(s.text_zoom_percent) || 100;
     pane.innerHTML = renderSettingsPage(page, s, state);
     renderedSettingsPage = page;
     pane.scrollTop = pageChanged ? 0 : previousScroll;
@@ -359,14 +320,7 @@ pub const SCRIPTS_SETTINGS: &str = r##"
       case 'tabs': return renderTabsPage(s);
       case 'search': return renderSearchPage(s, state);
       case 'downloads': return renderDownloadsPage(s);
-      case 'app-links': return renderAppLinksPage(s);
-      case 'media': return renderMediaPage(s);
       case 'dns': return renderDnsPage(s);
-      case 'theme': return renderThemePage(s);
-      case 'text-size': return renderTextSizePage(s);
-      case 'toolbar': return renderToolbarPage(s);
-      case 'passwords': return renderPasswordsPage(s);
-      case 'extensions': return renderExtensionsPage(s, state);
       case 'backup': return renderBackupPage(s, state);
       case 'clear-data': return renderClearDataPage(s, state);
       case 'about': return renderAboutPage(s, state);
@@ -525,31 +479,6 @@ pub const SCRIPTS_SETTINGS: &str = r##"
     </div>`;
   }
 
-  function renderAppLinksPage(s) {
-    const rows = APP_LINKS_MODES.map((mode) => radioRow({
-      icon: mode.icon, title: mode.label, subtitle: mode.desc,
-      setting: 'app_links_mode', value: mode.id, current: s.app_links_mode || 'prompt'
-    })).join('');
-    return `<div class="settings-page">
-      ${settingsGroup('External app links', rows, 'When a page asks to open an external protocol or app, Dab Browser follows this rule. Applies to web pages only — not to links you open from Settings.')}
-    </div>`;
-  }
-
-  function renderMediaPage(s) {
-    const rows = switchRow({
-      icon: 'headphones', title: 'Background playback',
-      subtitle: 'Keep media playing when you switch tabs, open a new tab or return home',
-      setting: 'background_play', value: s.background_play !== false, clickable: true
-    }) + switchRow({
-      icon: 'play-circle', title: 'Media controls',
-      subtitle: 'Remember the media controls preference for pages that expose playback controls',
-      setting: 'media_controls', value: s.media_controls !== false, clickable: true
-    });
-    return `<div class="settings-page">
-      ${settingsGroup('Playback & controls', rows, 'When Background playback is off, Dab Browser pauses page video and audio as soon as you leave the tab. Desktop playback controls still come from the page and Windows media keys.')}
-    </div>`;
-  }
-
   function renderDnsPage(s) {
     const rows = DNS_PROVIDERS.map((p) => radioRow({
       icon: p.icon, mark: p.mark, title: p.label, subtitle: p.desc,
@@ -567,110 +496,6 @@ pub const SCRIPTS_SETTINGS: &str = r##"
       ${settingsGroup('DNS-over-HTTPS provider', rows)}
       ${custom}
       <p class="settings-note standalone">Saved for parity with Dab Browser on Android. The Windows WebView2 engine resolves hosts through Windows, so the selected DoH provider is not applied to page traffic yet.</p>
-    </div>`;
-  }
-
-  function renderThemePage(s) {
-    const rows = [
-      { id: 'system', icon: 'gear-six', title: 'Follow system', subtitle: 'Matches your Windows display mode' },
-      { id: 'dark', icon: 'moon', title: 'Dark mode', subtitle: 'Always use the deep dark theme' },
-      { id: 'light', icon: 'sun', title: 'Light mode', subtitle: 'Always use the clean light theme' }
-    ].map((m) => radioRow({
-      icon: m.icon, title: m.title, subtitle: m.subtitle,
-      setting: 'theme_mode', value: m.id, current: s.theme_mode || 'system'
-    })).join('');
-    return `<div class="settings-page">
-      ${settingsGroup('Theme preference', rows, 'Changes apply immediately across the toolbar, home page, menus and dialogs.')}
-    </div>`;
-  }
-
-  function renderTextSizePage(s) {
-    const pct = Number(s.text_zoom_percent) || 100;
-    const scale = pct / 100;
-    return `<div class="settings-page">
-      ${settingsGroup('Preview', `<div class="text-preview-card">
-        <strong id="textPreviewHeading" style="font-size:${(18 * scale).toFixed(1)}px">Make text easier to read</strong>
-        <p id="textPreviewBody" style="font-size:${(13.5 * scale).toFixed(1)}px">Drag the slider to adjust text size across web pages. The preview scales in real time; save to apply it to open tabs.</p>
-      </div>`)}
-      ${settingsGroup('Font size', `<div class="text-size-card">
-        <div class="text-size-meta">
-          <span class="ts-a" style="font-size:12px">A</span>
-          <span class="ts-value" id="textSizeValue">${pct}%${pct === 100 ? ' (Default)' : ''}</span>
-          <span class="ts-a" style="font-size:19px">A</span>
-        </div>
-        <input type="range" id="setTextZoomRange" class="range" min="50" max="200" step="5" value="${pct}" oninput="onTextZoomInput(this.value)" aria-label="Text size percentage" />
-        <div class="ts-scale"><span>50%</span><span>100%</span><span>150%</span><span>200%</span></div>
-      </div>
-      <div class="settings-form-foot padded">
-        <span class="settings-inline-note">Applies to open tabs when saved (50%–200%).</span>
-        <div class="settings-form-actions">
-          <button type="button" class="pill-btn ghost" data-action="reset-text-zoom">Reset to 100%</button>
-          <button type="button" class="pill-btn primary" data-action="save-text-zoom">Save text size</button>
-        </div>
-      </div>`)}
-    </div>`;
-  }
-
-  function onTextZoomInput(value) {
-    pendingTextZoom = Math.max(50, Math.min(200, Number(value) || 100));
-    const scale = pendingTextZoom / 100;
-    const head = $('textPreviewHeading');
-    const body = $('textPreviewBody');
-    const label = $('textSizeValue');
-    const range = $('setTextZoomRange');
-    if (head) head.style.fontSize = (18 * scale).toFixed(1) + 'px';
-    if (body) body.style.fontSize = (13.5 * scale).toFixed(1) + 'px';
-    if (label) label.textContent = `${pendingTextZoom}%${pendingTextZoom === 100 ? ' (Default)' : ''}`;
-    if (range && Number(range.value) !== pendingTextZoom) range.value = String(pendingTextZoom);
-  }
-
-  function renderToolbarPage(s) {
-    const current = s.toolbar_position === 'bottom' ? 'bottom' : 'top';
-    const rows = radioRow({
-      icon: 'align-top', title: 'Top', subtitle: 'Classic placement at the top of the window',
-      setting: 'toolbar_position', value: 'top', current
-    }) + radioRow({
-      icon: 'align-bottom', title: 'Bottom', subtitle: 'Android-only layout — the desktop toolbar stays at the top',
-      setting: 'toolbar_position', value: 'bottom', current, disabled: true, badge: 'Mobile only'
-    });
-    return `<div class="settings-page">
-      ${settingsGroup('Toolbar placement', rows, 'On Android the toolbar can sit at the bottom for one-handed reach. On Windows the tab strip and address bar stay pinned to the top of the window.')}
-    </div>`;
-  }
-
-  function renderPasswordsPage(s) {
-    const rows = switchRow({
-      icon: 'lightning', title: 'Form autofill',
-      subtitle: 'Save and fill basic form data such as names, addresses and emails',
-      setting: 'autofill_enabled', value: s.autofill_enabled !== false, clickable: true
-    }) + switchRow({
-      icon: 'lock-key', title: 'Save passwords',
-      subtitle: 'Offer to save passwords entered on pages',
-      setting: 'save_passwords', value: s.save_passwords !== false, clickable: true
-    });
-    return `<div class="settings-page">
-      ${settingsGroup('WebView2 profile', rows, 'Autofill and password saving use the Microsoft Edge WebView2 profile on this PC. Saved passwords are managed by WebView2 and stay on this device unless Windows syncs them.')}
-    </div>`;
-  }
-
-  function renderExtensionsPage(s, state) {
-    const adblockRow = `<div class="settings-row clickable" data-toggle-adblock-row>
-      ${rowIcon('shield-check')}
-      <div class="settings-row-text">
-        <strong>Built-in ad blocker</strong>
-        <span>${formatCount(state.blocked_count)} requests blocked on this page · ${formatCount(state.adblock_rules)} loaded filter rules</span>
-      </div>
-      <button type="button" class="switch" role="switch" aria-checked="${state.adblock_enabled ? 'true' : 'false'}" data-toggle-adblock title="Toggle ad blocker"></button>
-    </div>`;
-    return `<div class="settings-page">
-      <div class="placeholder-card">
-        <span class="glyph-box brand lg">${ph('puzzle-piece', 22)}</span>
-        <div>
-          <strong>No extensions installed</strong>
-          <p>Extension support isn't available in Dab Browser Desktop yet. There is no marketplace here until installs actually work — the built-in ad blocker already protects every page.</p>
-        </div>
-      </div>
-      ${settingsGroup('Built-in protection', adblockRow, 'Filter lists refresh automatically in the background (EasyList and EasyPrivacy). Toggle the shield from the toolbar at any time.')}
     </div>`;
   }
 
@@ -865,16 +690,6 @@ pub const SCRIPTS_SETTINGS: &str = r##"
         return;
       }
       send('update_setting', { key: 'custom_doh_url', value: raw });
-      return;
-    }
-    if (action === 'reset-text-zoom') {
-      pendingTextZoom = 100;
-      onTextZoomInput(100);
-      send('update_setting', { key: 'text_zoom_percent', value: 100 });
-      return;
-    }
-    if (action === 'save-text-zoom') {
-      send('update_setting', { key: 'text_zoom_percent', value: Math.round(pendingTextZoom) });
       return;
     }
     if (action === 'export-backup') {

@@ -12,9 +12,6 @@ pub const MARKUP_SETTINGS: &str = r##"
                 <p id="settingsVersion">Dab Browser Desktop</p>
               </div>
             </div>
-            <button class="icon-btn subtle" title="Close settings" onclick="closeOverlays()">
-              <span class="ph" data-ph="x" data-ph-size="16"></span>
-            </button>
           </div>
           <div class="settings-search">
             <span class="ph" data-ph="magnifying-glass" data-ph-size="14"></span>

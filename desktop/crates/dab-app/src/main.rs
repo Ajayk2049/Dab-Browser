@@ -2,6 +2,7 @@ mod adblock_cosmetic;
 mod adblock_hook;
 mod backup;
 mod chrome;
+mod download_probe;
 mod filter_update;
 mod ipc;
 mod n_solver;
@@ -29,7 +30,7 @@ fn load_brand_icon() -> Option<Icon> {
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let raw = &buf[..info.buffer_size()];
-    let rgba: Vec<u8> = match info.color_type {
+    let mut rgba: Vec<u8> = match info.color_type {
         png::ColorType::Rgba => raw.to_vec(),
         png::ColorType::Rgb => raw
             .chunks_exact(3)
@@ -42,6 +43,46 @@ fn load_brand_icon() -> Option<Icon> {
         png::ColorType::Grayscale => raw.iter().flat_map(|&g| [g, g, g, 255]).collect(),
         _ => return None,
     };
+    // Always render the taskbar & window icon as a black face on a solid white
+    // rounded-square background regardless of system or app theme.
+    let (w, h) = (info.width, info.height);
+    let radius = (w.min(h) as f32) * 0.22;
+    let wf = w as f32;
+    let hf = h as f32;
+    for y in 0..h {
+        for x in 0..w {
+            let idx = ((y * w + x) * 4) as usize;
+            let dx = if (x as f32) < radius {
+                radius - x as f32 - 0.5
+            } else if (x as f32) > wf - radius {
+                x as f32 + 0.5 - (wf - radius)
+            } else {
+                0.0
+            };
+            let dy = if (y as f32) < radius {
+                radius - y as f32 - 0.5
+            } else if (y as f32) > hf - radius {
+                y as f32 + 0.5 - (hf - radius)
+            } else {
+                0.0
+            };
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > radius {
+                rgba[idx] = 0;
+                rgba[idx + 1] = 0;
+                rgba[idx + 2] = 0;
+                rgba[idx + 3] = 0;
+                continue;
+            }
+            // Composite the icon alpha over pure white (#FFFFFF).
+            let a = rgba[idx + 3] as f32 / 255.0;
+            let inv = 1.0 - a;
+            rgba[idx] = (rgba[idx] as f32 * a + 255.0 * inv).round() as u8;
+            rgba[idx + 1] = (rgba[idx + 1] as f32 * a + 255.0 * inv).round() as u8;
+            rgba[idx + 2] = (rgba[idx + 2] as f32 * a + 255.0 * inv).round() as u8;
+            rgba[idx + 3] = ((radius - dist).clamp(0.0, 1.0) * 255.0).round() as u8;
+        }
+    }
     Icon::from_rgba(rgba, info.width, info.height).ok()
 }
 
@@ -56,6 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let settings: BrowserSettings = store.load_settings().unwrap_or_default();
     let adblock = AdBlockEngine::new(settings.adblock_enabled);
+    filter_update::preload_cached_engine(&adblock);
     let downloader = DownloadManager::new_default();
     let torrents = TorrentManager::new_default();
     torrents.restore_if_needed();
@@ -92,6 +134,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build_as_child(&window)?;
 
     let mut app_state = AppState::new(store, settings, downloader, torrents, adblock, system_dark);
+    webview_ops::set_window_bg_color(&window, app_state.effective_dark());
     app_state.window_maximized = window.is_maximized();
     app_state.initial_url = std::env::args().skip(1).find(|arg| {
         !arg.starts_with('-')
@@ -132,6 +175,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => {
                 app_state.system_theme_dark = theme == Theme::Dark;
                 if app_state.settings.theme_mode == ThemeMode::System {
+                    webview_ops::set_window_bg_color(&window, app_state.effective_dark());
                     app_state.push_state(&chrome);
                 }
             }

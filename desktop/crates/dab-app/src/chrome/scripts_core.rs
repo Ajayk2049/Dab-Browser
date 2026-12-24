@@ -79,7 +79,7 @@ pub const SCRIPTS_CORE: &str = r##"
   }
 
   function hideAllOverlays() {
-    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open, .grabber-backdrop.open').forEach((el) => el.classList.remove('open'));
+    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open, .grabber-backdrop.open, .dossier-backdrop.open').forEach((el) => el.classList.remove('open'));
     const menuBtn = $('menuBtn');
     if (menuBtn) menuBtn.classList.remove('active');
     const dlBtn = $('downloadsBtn');
@@ -159,10 +159,53 @@ pub const SCRIPTS_CORE: &str = r##"
     return false;
   }
 
-  /* ── Toast ────────────────────────────────────────────────────────── */
-  window.__dabToast = function(message) {
+  /* ── Anchored & Default Toast ────────────────────────────────────── */
+  function resolveToastAnchor(message, anchorEl) {
+    if (anchorEl && anchorEl.getBoundingClientRect) return anchorEl;
+    const m = String(message || '').toLowerCase();
+    if (m.includes('media') || m.includes('youtube stream') || m.includes('download')) return $('downloadsBtn');
+    if (m.includes('bookmark')) return $('bookmarkBtn');
+    if (m.includes('ad block')) return $('menuBtn');
+    return null;
+  }
+
+  window.__dabToast = function(message, anchorEl) {
+    if (!message) return;
+    const anchor = resolveToastAnchor(message, anchorEl);
+    if (anchor) {
+      document.querySelectorAll('.toast-anchored').forEach((n) => n.remove());
+      const rect = anchor.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const el = document.createElement('div');
+        el.className = 'toast toast-anchored';
+        el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+        el.style.position = 'fixed';
+        el.style.zIndex = '99';
+        // When chrome is collapsed to toolbar height (live webpage without overlay),
+        // place the toast beside the button inside the visible 86px strip so it is never clipped.
+        const isCollapsed = !(lastState && (lastState.active_is_home || (lastState.active_url || '').startsWith('dab://'))) && !overlayOpen;
+        if (isCollapsed) {
+          el.style.top = `${Math.max(4, Math.round(rect.top))}px`;
+          el.style.right = `${Math.max(10, Math.round(window.innerWidth - rect.left + 8))}px`;
+        } else {
+          el.style.top = `${Math.round(rect.bottom + 8)}px`;
+          const rightGap = Math.max(10, Math.round(window.innerWidth - rect.right));
+          if (rect.left > window.innerWidth * 0.5) {
+            el.style.right = `${rightGap}px`;
+          } else {
+            el.style.left = `${Math.max(10, Math.round(rect.left))}px`;
+          }
+        }
+        document.body.appendChild(el);
+        setTimeout(() => {
+          el.classList.add('leaving');
+          setTimeout(() => el.remove(), 200);
+        }, 2200);
+        return;
+      }
+    }
     const host = $('toastHost');
-    if (!host || !message) return;
+    if (!host) return;
     const compact = !((lastState && lastState.active_is_home) || overlayOpen);
     host.classList.toggle('toolbar-mode', compact);
     const el = document.createElement('div');
@@ -174,6 +217,19 @@ pub const SCRIPTS_CORE: &str = r##"
       el.classList.add('leaving');
       setTimeout(() => el.remove(), 200);
     }, 2600);
+  };
+
+  /* ── Lightweight shield counter update (avoids full state re-render) ─ */
+  window.__dabUpdateBlocked = function(count) {
+    count = Number(count) || 0;
+    if (lastState) lastState.blocked_count = count;
+    const shieldBadge = $('shieldBadge');
+    if (shieldBadge && lastState && lastState.adblock_enabled && count > 0) {
+      shieldBadge.textContent = count > 99 ? '99+' : String(count);
+      shieldBadge.classList.add('show');
+    }
+    const homeBlocked = $('homeBlockedCount');
+    if (homeBlocked) homeBlocked.textContent = formatCount(count);
   };
 
   /* ── Main state render ────────────────────────────────────────────── */
@@ -199,7 +255,17 @@ pub const SCRIPTS_CORE: &str = r##"
     else leading.innerHTML = ico('info', 16);
     leading.title = state.active_is_home ? 'Search' : 'Page info';
 
-    const canBookmark = !state.active_is_home && /^https?:/i.test(state.active_url || '');
+    const isLiveWeb = !state.active_is_home && !(state.active_url || '').startsWith('dab://') && /^https?:/i.test(state.active_url || '');
+    const setDis = (id, d) => { const el = $(id); if (el) el.disabled = d; };
+    const setHide = (id, h) => { const el = $(id); if (el) el.hidden = h; };
+    setDis('navBackBtn', !isLiveWeb);
+    setDis('navForwardBtn', !isLiveWeb);
+    setDis('navReloadBtn', !isLiveWeb);
+    setDis('navHomeBtn', !!state.active_is_home);
+    setHide('menuPrintBtn', !isLiveWeb);
+    setHide('menuPdfBtn', !isLiveWeb);
+
+    const canBookmark = isLiveWeb;
     const bookmarkBtn = $('bookmarkBtn');
     bookmarkBtn.classList.toggle('active', !!state.active_bookmarked);
     bookmarkBtn.disabled = !canBookmark;
@@ -209,15 +275,19 @@ pub const SCRIPTS_CORE: &str = r##"
     menuBookmark.disabled = !canBookmark;
 
     const shield = $('shieldBtn');
-    shield.classList.toggle('active', !!state.adblock_enabled);
-    shield.title = state.adblock_enabled
-      ? `Ad blocker on · ${state.blocked_count} blocked · ${state.adblock_rules} rules`
-      : 'Ad blocker paused — click to enable';
+    if (shield) {
+      shield.classList.toggle('active', !!state.adblock_enabled);
+      shield.title = state.adblock_enabled
+        ? `Ad blocker on · ${state.blocked_count} blocked · ${state.adblock_rules} rules`
+        : 'Ad blocker paused — click to enable';
+    }
     const shieldBadge = $('shieldBadge');
-    if (state.adblock_enabled && state.blocked_count > 0) {
-      shieldBadge.textContent = state.blocked_count > 99 ? '99+' : String(state.blocked_count);
-      shieldBadge.classList.add('show');
-    } else shieldBadge.classList.remove('show');
+    if (shieldBadge) {
+      if (state.adblock_enabled && state.blocked_count > 0) {
+        shieldBadge.textContent = state.blocked_count > 99 ? '99+' : String(state.blocked_count);
+        shieldBadge.classList.add('show');
+      } else shieldBadge.classList.remove('show');
+    }
 
     const dlBtn = $('downloadsBtn');
     if (dlBtn) {
@@ -241,10 +311,13 @@ pub const SCRIPTS_CORE: &str = r##"
     /* Home ledger + content visibility */
     $('homeBookmarkCount').textContent = formatCount(state.bookmark_count);
     $('homeHistoryCount').textContent = formatCount(state.history_count);
-    $('homeBlockedCount').textContent = formatCount(state.blocked_count);
+    const homeBlocked = $('homeBlockedCount');
+    if (homeBlocked) homeBlocked.textContent = formatCount(state.blocked_count);
     const homeShield = $('homeShieldChip');
-    homeShield.textContent = state.adblock_enabled ? 'Shield on' : 'Shield off';
-    homeShield.classList.toggle('off', !state.adblock_enabled);
+    if (homeShield) {
+      homeShield.textContent = state.adblock_enabled ? 'Shield on' : 'Shield off';
+      homeShield.classList.toggle('off', !state.adblock_enabled);
+    }
 
     $('dlPath').textContent = state.download_dir || '';
     $('torrentPath').textContent = state.torrent_dir || '';
@@ -257,11 +330,20 @@ pub const SCRIPTS_CORE: &str = r##"
     menuDl.textContent = `${totalActive} active`;
     menuDl.className = 'chip ' + (totalActive > 0 ? 'brand' : '');
     const menuShield = $('menuShieldChip');
-    menuShield.textContent = state.adblock_enabled ? 'Shield on' : 'Shield off';
-    menuShield.className = 'chip ' + (state.adblock_enabled ? 'success' : 'danger');
+    if (menuShield) {
+      menuShield.textContent = state.adblock_enabled ? 'Shield on' : 'Shield off';
+      menuShield.className = 'chip ' + (state.adblock_enabled ? 'success' : 'danger');
+    }
+    const menuAdQuick = $('menuAdblockQuick');
+    if (menuAdQuick) {
+      menuAdQuick.classList.toggle('enabled', !!state.adblock_enabled);
+      menuAdQuick.title = state.adblock_enabled ? 'Ad blocker is on — click to disable' : 'Ad blocker is off — click to enable';
+    }
     const menuAd = $('menuAdblockState');
-    menuAd.textContent = state.adblock_enabled ? 'On' : 'Off';
-    menuAd.className = 'chip ' + (state.adblock_enabled ? 'success' : 'danger');
+    if (menuAd) {
+      menuAd.textContent = state.adblock_enabled ? 'On' : 'Off';
+      menuAd.className = 'chip ' + (state.adblock_enabled ? 'success' : 'danger');
+    }
     const dark = state.theme === 'dark';
     $('menuThemeQuickLabel').textContent = dark ? 'Light' : 'Dark';
     $('menuThemeIcon').innerHTML = ico(dark ? 'sun' : 'moon', 18);
@@ -288,11 +370,15 @@ pub const SCRIPTS_CORE: &str = r##"
       if (t.is_private) {
         fav = `<span class="tab-favicon-wrap">${ph('detective', 14)}</span>`;
       } else if (t.is_home) {
-        fav = `<span class="tab-favicon-wrap"><img class="tab-favicon logo-tab" src="${LOGO}" alt=""></span>`;
+        fav = `<span class="tab-favicon-wrap">${ph('file', 14)}</span>`;
       } else if (isWebUrl(t.url)) {
-        fav = `<span class="tab-favicon-wrap">${faviconMarkup(t.url, (host || '?')[0].toUpperCase(), 'tab-favicon fav-img', 'tab-fallback')}</span>`;
+        const src = faviconUrl(t.url);
+        const blank = `<span class="tab-blank-ico" style="display:${src ? 'none' : 'inline-flex'};">${ph('file', 14)}</span>`;
+        fav = src
+          ? `<span class="tab-favicon-wrap"><img class="tab-favicon fav-img" alt="" src="${escapeHtml(src)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">${blank}</span>`
+          : `<span class="tab-favicon-wrap">${ph('file', 14)}</span>`;
       } else {
-        fav = `<span class="tab-favicon-wrap">${ph('globe', 14)}</span>`;
+        fav = `<span class="tab-favicon-wrap">${ph('file', 14)}</span>`;
       }
       return `<div class="tab ${active ? 'active' : ''} ${t.is_private ? 'private-tab' : ''}" data-tab-id="${escapeAttr(t.id)}" title="${escapeAttr(label)}">
         ${fav}
@@ -363,11 +449,12 @@ pub const SCRIPTS_CORE: &str = r##"
   }
 
   function renderHomeRecent(state) {
+    const list = $('homeRecent');
+    if (!list) return;
     const hist = state.history || [];
     const sig = JSON.stringify(hist.slice(0, 5).map((h) => [h.url, h.title, h.last_visited_at]));
     if (sig === lastRecentSig) return;
     lastRecentSig = sig;
-    const list = $('homeRecent');
     if (!hist.length) {
       list.innerHTML = `<div class="home-empty">
         <span class="glyph-box">${ph('clock-counter-clockwise', 16)}</span>

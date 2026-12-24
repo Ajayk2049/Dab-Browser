@@ -497,46 +497,9 @@ pub const SCRIPTS_DOWNLOADS: &str = r##"
   function confirmAccept() {
     const cb = pendingConfirm;
     dismissConfirm();
-    if (!document.querySelector('.modal-backdrop.open, .menu-backdrop.open')) setOverlay(false);
+    if (!document.querySelector('.modal-backdrop.open, .menu-backdrop.open, .dossier-backdrop.open')) setOverlay(false);
     if (cb) { try { cb(); } catch (_) {} }
   }
-
-  window.__dabConfirmDownload = function(payload) {
-    if (!payload) return;
-    if (payload.kind === 'torrent') {
-      const source = String(payload.source || '');
-      showConfirm({
-        title: 'Add this torrent?',
-        subtitle: 'Torrent & magnet confirmation is on',
-        icon: 'magnet',
-        tone: 'warning',
-        cancelLabel: 'Cancel',
-        confirmLabel: 'Add torrent',
-        bodyHtml: `<div class="confirm-detail"><span>Source</span><code>${escapeHtml(source)}</code></div>
-          <p class="confirm-note">Dab Browser will download and seed into your torrents folder. You can turn this prompt off in Settings → Controls → Downloads.</p>`,
-        onConfirm: () => send('add_torrent', { source, force: true })
-      });
-      return;
-    }
-    const url = String(payload.url || '');
-    const connections = Number(payload.connections) || 8;
-    const fileName = payload.file_name ? String(payload.file_name) : '';
-    const detail = [
-      `<div class="confirm-detail"><span>Link</span><code>${escapeHtml(url)}</code></div>`,
-      fileName ? `<div class="confirm-detail"><span>File name</span><code>${escapeHtml(fileName)}</code></div>` : '',
-      `<div class="confirm-detail"><span>Connections</span><span class="confirm-value">${connections} parallel part${connections === 1 ? '' : 's'}</span></div>`
-    ].join('');
-    const videoId = payload.video_id ? String(payload.video_id) : null;
-    showConfirm({
-      title: 'Start this download?',
-      subtitle: 'Direct download confirmation is on',
-      icon: 'download-simple',
-      tone: 'brand',
-      confirmLabel: 'Start download',
-      bodyHtml: `${detail}<p class="confirm-note">Files are saved to your Downloads folder. Turn this prompt off in Settings → Controls → Downloads.</p>`,
-      onConfirm: () => send('start_download', { url, connections, file_name: fileName || null, video_id: videoId, force: true })
-    });
-  };
 
   window.__dabExternalLinkPrompt = function(url) {
     const target = String(url || '');

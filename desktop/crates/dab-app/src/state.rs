@@ -18,16 +18,21 @@ use wry::{Rect, WebView};
 pub enum AppEvent {
     Ipc(String),
     StateDirty,
+    AdblockCountUpdated,
+    AdblockDecision { id: u64, blocked: bool },
     TabNavigation { tab_id: String, url: String },
     TabTitle { tab_id: String, title: String },
     OpenNewTab { url: String },
     YtFetched { payload: String },
     ExternalLink { url: String },
     PageDownload { url: String },
+    DownloadProbed { payload: serde_json::Value },
+    TorrentInspected { payload: serde_json::Value },
     AddTorrent { source: String },
     NJobPrepared { id: String, modules: String, call: String },
     NSolverReady,
     NSolved { id: String, raw: String },
+    YtVisitorReady { url: String, visitor_data: Option<String> },
     PotCreateReady { data_json: String },
     PotIntegrityReady { token_bytes: Vec<u8>, ttl_secs: u64 },
     PotSessionReady,
@@ -275,6 +280,8 @@ impl AppState {
         } else {
             size.height
         };
+        // Expand/position chrome BEFORE hiding the previous tab WebView so
+        // Windows never exposes an unpainted white background frame in between.
         let _ = chrome.set_bounds(Rect {
             position: LogicalPosition::new(0.0, 0.0).into(),
             size: LogicalSize::new(size.width, chrome_height).into(),
@@ -284,6 +291,9 @@ impl AppState {
             position: LogicalPosition::new(0.0, TOOLBAR_HEIGHT_PX).into(),
             size: LogicalSize::new(size.width, (size.height - TOOLBAR_HEIGHT_PX).max(0.0)).into(),
         };
+        if !has_content {
+            crate::webview_ops::raise_chrome_above_tabs(window);
+        }
         for tab in &self.tabs {
             if let Some(wv) = &tab.webview {
                 let visible = has_content && tab.id == self.active_tab_id;

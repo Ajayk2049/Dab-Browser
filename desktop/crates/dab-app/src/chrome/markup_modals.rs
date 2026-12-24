@@ -163,4 +163,164 @@ pub const MARKUP_MODALS: &str = r##"
       </div>
     </div>
   </div>
+
+  <!-- Bottom-right Download Dossier sheet (mirrors mobile AddDownloadDialog) -->
+  <div class="dossier-backdrop" id="downloadDossierModal" onclick="closeDossier()">
+    <div class="dossier-sheet" role="dialog" aria-modal="true" aria-labelledby="dossierTitle" onclick="event.stopPropagation()">
+      <div class="dossier-scroll">
+        <div class="dossier-head">
+          <span class="dossier-file-ico" id="dossierFileIco">
+            <span class="ph" data-ph="file-arrow-down" data-ph-size="23"></span>
+          </span>
+          <div class="dossier-head-text">
+            <div class="dossier-eyebrow">Download Manager</div>
+            <div class="dossier-filename" id="dossierTitle">Untitled download</div>
+          </div>
+          <button type="button" class="dossier-close" title="Cancel" onclick="closeDossier()">
+            <span class="ph" data-ph="x" data-ph-size="16"></span>
+          </button>
+        </div>
+
+        <div class="dossier-dashed"></div>
+
+        <div class="dossier-manifest">
+          <div class="dossier-cell">
+            <span class="dossier-cell-k">Size</span>
+            <span class="dossier-cell-v" id="dossierSizeVal">Checking…</span>
+            <span class="dossier-cell-sub" id="dossierSizeSub">Reading server headers</span>
+          </div>
+          <div class="dossier-cell">
+            <span class="dossier-cell-k">Resume</span>
+            <span class="dossier-cell-v" id="dossierResumeVal">Checking…</span>
+            <span class="dossier-cell-sub" id="dossierResumeSub">Testing ranges</span>
+          </div>
+          <div class="dossier-cell">
+            <span class="dossier-cell-k">Type</span>
+            <span class="dossier-cell-v" id="dossierTypeVal">BIN</span>
+            <span class="dossier-cell-sub" id="dossierTypeSub">DIRECT</span>
+          </div>
+        </div>
+
+        <div class="dossier-field">
+          <div class="dossier-label-row">
+            <span class="dossier-label">Source link</span>
+            <span class="dossier-label-ico" id="dossierLinkIco">
+              <span class="ph" data-ph="link-simple" data-ph-size="13"></span>
+            </span>
+          </div>
+          <div class="dossier-input-wrap">
+            <input id="dossierUrlInput" class="dossier-input" type="text" placeholder="https://… or magnet:?xt=…" autocomplete="off" spellcheck="false" oninput="onDossierUrlInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();submitDossier();}" />
+            <button type="button" class="dossier-input-btn" id="dossierCopyUrlBtn" title="Copy link" onclick="copyDossierUrl()">
+              <span class="ph" data-ph="copy" data-ph-size="15"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="dossier-field" id="dossierNameField">
+          <div class="dossier-label-row">
+            <span class="dossier-label">Save as</span>
+            <span class="dossier-ext-pill" id="dossierExtPill">bin</span>
+          </div>
+          <div class="dossier-input-wrap">
+            <input id="dossierNameInput" class="dossier-input" type="text" placeholder="File name" autocomplete="off" spellcheck="false" oninput="onDossierNameInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();submitDossier();}" />
+          </div>
+        </div>
+
+        <div class="dossier-storage">
+          <div class="dossier-storage-head">
+            <span class="dossier-storage-ico">
+              <span class="ph" data-ph="hard-drive" data-ph-size="16"></span>
+            </span>
+            <div class="dossier-storage-text">
+              <div class="dossier-cell-k">Save to</div>
+              <div class="dossier-storage-path" id="dossierSavePath">Downloads folder</div>
+            </div>
+            <button type="button" class="dossier-input-btn" id="dossierCopyPathBtn" title="Copy download folder" onclick="copyDossierPath()">
+              <span class="ph" data-ph="copy" data-ph-size="15"></span>
+            </button>
+          </div>
+          <div class="dossier-meter"><span id="dossierDiskFill"></span></div>
+          <div class="dossier-storage-foot">
+            <strong id="dossierDiskFree">Storage ready</strong>
+            <span id="dossierDiskUsed"></span>
+          </div>
+        </div>
+
+        <div class="dossier-field" id="dossierTorrentFilesField" hidden>
+          <div class="dossier-label-row">
+            <span class="dossier-label">Files to download</span>
+          </div>
+          <button type="button" class="dossier-tfiles-card" id="dossierTfilesCard" onclick="openDossierFilePicker()">
+            <span class="dossier-storage-ico" id="dossierTfilesIco">
+              <span class="grabber-spinner" style="width:14px;height:14px;"></span>
+            </span>
+            <span class="dossier-tfiles-text">
+              <strong id="dossierTfilesTitle">Fetching torrent file list…</strong>
+              <span id="dossierTfilesSub">Connecting to peers &amp; trackers</span>
+            </span>
+            <span class="dossier-tfiles-caret" id="dossierTfilesCaret" hidden>
+              <span class="ph" data-ph="caret-right" data-ph-size="15"></span>
+            </span>
+          </button>
+        </div>
+
+        <div>
+          <button type="button" class="dossier-adv-toggle" onclick="toggleDossierAdvanced()">
+            <span class="ph" data-ph="sliders-horizontal" data-ph-size="14"></span>
+            <span>Transfer details</span>
+            <span id="dossierAdvCaret"><span class="ph" data-ph="caret-down" data-ph-size="12"></span></span>
+          </button>
+          <div class="dossier-adv-panel" id="dossierAdvPanel" hidden>
+            <div class="dossier-adv-row" id="dossierConnRow">
+              <span>Parallel parts</span>
+              <select id="dossierConnSelect" class="dossier-select" onchange="onDossierConnChange(this.value)">
+                <option value="1">1 part</option>
+                <option value="2">2 parts</option>
+                <option value="4">4 parts</option>
+                <option value="6">6 parts</option>
+                <option value="8">8 parts</option>
+                <option value="12">12 parts</option>
+                <option value="16">16 parts</option>
+              </select>
+            </div>
+            <div class="dossier-adv-note">Turn this confirmation prompt off anytime in Settings → Controls → Downloads.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dossier-actions" id="dossierMainActions">
+        <button type="button" class="dossier-cancel" onclick="closeDossier()">Cancel</button>
+        <button type="button" class="dossier-start" id="dossierStartBtn" onclick="submitDossier()">
+          <span class="ph" data-ph="download-simple" data-ph-size="15"></span>
+          <span>Start</span>
+        </button>
+      </div>
+
+      <!-- In-place Torrent File Picker view (same bottom-right sheet, mirrors mobile TorrentFilePickerModal) -->
+      <div class="dossier-picker" id="dossierPickerView" hidden>
+        <div class="dossier-picker-head">
+          <button type="button" class="dossier-close" title="Back" onclick="closeDossierFilePicker()">
+            <span class="ph" data-ph="arrow-left" data-ph-size="16"></span>
+          </button>
+          <div class="dossier-head-text">
+            <div class="dossier-picker-title">Select files</div>
+            <div class="dossier-picker-sub" id="dossierPickerSub">0 selected</div>
+          </div>
+          <button type="button" class="dossier-close" title="Close" onclick="closeDossier()">
+            <span class="ph" data-ph="x" data-ph-size="16"></span>
+          </button>
+        </div>
+        <label class="dossier-picker-all">
+          <input type="checkbox" id="dossierPickAllChk" onchange="toggleDossierAllFiles(this.checked)" />
+          <span>Select all files</span>
+        </label>
+        <div class="dossier-picker-list" id="dossierPickerList"></div>
+        <div class="dossier-picker-foot">
+          <button type="button" class="dossier-start full" id="dossierPickerApplyBtn" onclick="applyDossierFilePicker()">
+            Apply
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 "##;

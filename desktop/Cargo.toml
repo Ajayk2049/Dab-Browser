@@ -46,3 +46,17 @@ dab-torrent = { path = "crates/dab-torrent" }
 dab-yt = { path = "crates/dab-yt" }
 dab-muxer = { path = "crates/dab-muxer" }
 mp4 = "0.14"
+
+# Keep `adblock-rust` at full release speed during `cargo watch -x run` while
+# keeping app crates compiling quickly in debug mode (mirrors Brave perf).
+[profile.dev.package.adblock]
+opt-level = 3
+
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
+
+[profile.dev.package.aho-corasick]
+opt-level = 3

@@ -24,16 +24,16 @@ pub const MARKUP: &str = r##"
 
   <header class="nav-bar">
     <div class="nav-group">
-      <button class="icon-btn" title="Back (Alt+Left)" onclick="send('back')">
+      <button class="icon-btn" id="navBackBtn" title="Back (Alt+Left)" onclick="send('back')">
         <span class="ph" data-ph="arrow-left" data-ph-size="17"></span>
       </button>
-      <button class="icon-btn" title="Forward (Alt+Right)" onclick="send('forward')">
+      <button class="icon-btn" id="navForwardBtn" title="Forward (Alt+Right)" onclick="send('forward')">
         <span class="ph" data-ph="arrow-right" data-ph-size="17"></span>
       </button>
-      <button class="icon-btn" title="Reload (Ctrl+R)" onclick="send('reload')">
+      <button class="icon-btn" id="navReloadBtn" title="Reload (Ctrl+R)" onclick="send('reload')">
         <span class="ph" data-ph="arrow-clockwise" data-ph-size="16"></span>
       </button>
-      <button class="icon-btn" title="Home" onclick="send('home')">
+      <button class="icon-btn" id="navHomeBtn" title="Home" onclick="send('home')">
         <span class="ph" data-ph="house" data-ph-size="17"></span>
       </button>
     </div>
@@ -53,10 +53,6 @@ pub const MARKUP: &str = r##"
     </form>
 
     <div class="nav-actions">
-      <button class="icon-btn" id="shieldBtn" title="Ad blocker" onclick="send('toggle_adblock')">
-        <span class="ph" data-ph="shield-check" data-ph-size="17"></span>
-        <span class="count-badge" id="shieldBadge"></span>
-      </button>
       <button class="icon-btn" id="downloadsBtn" title="Detected media" onclick="toggleGrabber(event)">
         <span class="ph" data-ph="download-simple" data-ph-size="17"></span>
         <span class="count-badge" id="dlBadge"></span>
@@ -93,7 +89,6 @@ pub const MARKUP: &str = r##"
             <span id="menuVersion">Desktop · v0.1.0</span>
           </div>
         </div>
-        <span class="chip success" id="menuShieldChip">Shield on</span>
       </div>
 
       <div class="menu-quick">
@@ -113,9 +108,9 @@ pub const MARKUP: &str = r##"
           <span class="ph" data-ph="download-simple" data-ph-size="18"></span>
           <span>Downloads</span>
         </button>
-        <button class="menu-quick-btn" title="Copy page link" onclick="closeOverlays(); copyCurrentUrl()">
-          <span class="ph" data-ph="link-simple" data-ph-size="18"></span>
-          <span>Copy link</span>
+        <button class="menu-quick-btn adblock-quick" id="menuAdblockQuick" title="Toggle ad blocker" onclick="send('toggle_adblock')">
+          <span class="adblock-ring"><span class="ph" data-ph="shield-check" data-ph-size="17"></span></span>
+          <span>Ad block</span>
         </button>
         <button class="menu-quick-btn" title="Switch light / dark theme" onclick="closeOverlays(); send('toggle_theme')">
           <span class="ph" id="menuThemeIcon" data-ph="moon" data-ph-size="18"></span>
@@ -139,12 +134,12 @@ pub const MARKUP: &str = r##"
         <span class="menu-ico"><span class="ph" data-ph="download" data-ph-size="16"></span></span>
         <span class="menu-item-label">Import from browser…</span>
       </button>
-      <button class="menu-item" onclick="closeOverlays(); send('print_page')">
+      <button class="menu-item" id="menuPrintBtn" onclick="closeOverlays(); send('print_page')">
         <span class="menu-ico"><span class="ph" data-ph="printer" data-ph-size="16"></span></span>
         <span class="menu-item-label">Print…</span>
         <span class="shortcut">Ctrl+P</span>
       </button>
-      <button class="menu-item" onclick="closeOverlays(); send('save_page_as_pdf')">
+      <button class="menu-item" id="menuPdfBtn" onclick="closeOverlays(); send('save_page_as_pdf')">
         <span class="menu-ico"><span class="ph" data-ph="file-pdf" data-ph-size="16"></span></span>
         <span class="menu-item-label">Save as PDF</span>
       </button>
@@ -160,11 +155,6 @@ pub const MARKUP: &str = r##"
 
       <div class="menu-sep"></div>
 
-      <button class="menu-item" onclick="send('toggle_adblock')">
-        <span class="menu-ico"><span class="ph" data-ph="shield-check" data-ph-size="16"></span></span>
-        <span class="menu-item-label">Ad blocker</span>
-        <span class="meta"><span class="chip success" id="menuAdblockState">On</span></span>
-      </button>
       <button class="menu-item" id="menuSettingsBtn" onclick="openInternalTab('dab://settings')">
         <span class="menu-ico"><span class="ph" data-ph="gear-six" data-ph-size="16"></span></span>
         <span class="menu-item-label">Settings</span>

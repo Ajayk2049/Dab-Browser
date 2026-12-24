@@ -48,3 +48,10 @@ pub struct TorrentFileEntry {
     pub downloaded_bytes: u64,
     pub selected: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TorrentInspection {
+    pub name: String,
+    pub total_bytes: u64,
+    pub files: Vec<TorrentFileEntry>,
+}

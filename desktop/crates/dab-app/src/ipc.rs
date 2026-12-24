@@ -86,6 +86,9 @@ pub enum IpcCommand {
         #[serde(default)]
         force: Option<bool>,
     },
+    ProbeDownload {
+        url: String,
+    },
     StartMuxedDownload {
         video_url: String,
         audio_url: String,
@@ -108,6 +111,11 @@ pub enum IpcCommand {
         source: String,
         #[serde(default)]
         force: Option<bool>,
+        #[serde(default)]
+        file_indices: Option<Vec<usize>>,
+    },
+    InspectTorrent {
+        source: String,
     },
     ToggleTorrent {
         id: String,
@@ -119,6 +127,8 @@ pub enum IpcCommand {
     },
     ListTorrentFiles {
         id: String,
+        #[serde(default)]
+        silent: bool,
     },
     SetTorrentFiles {
         id: String,
@@ -252,7 +262,7 @@ pub fn handle_command(
                 ThemeMode::Dark
             };
             let _ = state.store.save_settings(&state.settings);
-            apply_color_scheme_to_tabs(state, chrome);
+            apply_color_scheme_to_tabs(state, window, chrome);
             state.push_state(chrome);
         }
         IpcCommand::SetThemeMode { mode } => {
@@ -262,7 +272,7 @@ pub fn handle_command(
                 _ => ThemeMode::System,
             };
             let _ = state.store.save_settings(&state.settings);
-            apply_color_scheme_to_tabs(state, chrome);
+            apply_color_scheme_to_tabs(state, window, chrome);
             state.push_state(chrome);
         }
         IpcCommand::SetSearchEngine { engine } => {
@@ -381,7 +391,9 @@ pub fn handle_command(
                 .clamp(1, 16);
             if state.settings.download_confirm_direct && !force.unwrap_or(false) {
                 prompt_download_confirm(
+                    state,
                     chrome,
+                    proxy,
                     serde_json::json!({
                         "kind": "direct",
                         "url": url,
@@ -402,33 +414,23 @@ pub fn handle_command(
                 );
             }
         }
+        IpcCommand::ProbeDownload { url } => {
+            if url.starts_with("http://") || url.starts_with("https://") {
+                crate::download_probe::spawn_http_probe(
+                    proxy.clone(),
+                    url,
+                    state.downloader.default_dir().to_path_buf(),
+                );
+            }
+        }
         IpcCommand::StartMuxedDownload {
             video_url,
             audio_url,
             file_name,
-            video_id,
+            video_id: _,
         } => {
-            if let Some(vid) = video_id.filter(|v| !v.is_empty()) {
-                if let Some(pot) = state.po_token.cached(&vid).map(str::to_string) {
-                    let v = dab_yt::pot_jnn::append_pot_param(&video_url, &pot);
-                    let a = dab_yt::pot_jnn::append_pot_param(&audio_url, &pot);
-                    start_muxed_internal(state, chrome, &v, &a, &file_name);
-                } else {
-                    toast(chrome, "Minting YouTube stream token…");
-                    state.po_token.request_mint(
-                        window,
-                        proxy,
-                        vid,
-                        crate::po_token::PendingPotJob::Muxed {
-                            video_url,
-                            audio_url,
-                            file_name,
-                        },
-                    );
-                }
-            } else {
-                start_muxed_internal(state, chrome, &video_url, &audio_url, &file_name);
-            }
+            // `yt_fetch` already attaches a visitorData-bound `&pot=` to gvs_pot clients.
+            start_muxed_internal(state, chrome, &video_url, &audio_url, &file_name);
         }
         IpcCommand::CancelDownload { id } => {
             let _ = state.downloader.cancel(&id);
@@ -451,15 +453,24 @@ pub fn handle_command(
                 }
             }
         }
-        IpcCommand::AddTorrent { source, force } => {
+        IpcCommand::AddTorrent {
+            source,
+            force,
+            file_indices,
+        } => {
             if state.settings.download_confirm_torrent && !force.unwrap_or(false) {
                 prompt_download_confirm(
+                    state,
                     chrome,
+                    proxy,
                     serde_json::json!({ "kind": "torrent", "source": source }),
                 );
             } else {
-                add_torrent_internal(state, chrome, &source);
+                add_torrent_internal(state, chrome, &source, file_indices);
             }
+        }
+        IpcCommand::InspectTorrent { source } => {
+            spawn_torrent_inspect(state, proxy.clone(), source);
         }
         IpcCommand::ToggleTorrent { id } => {
             if let Ok(paused) = state.torrents.toggle_pause(&id) {
@@ -480,14 +491,15 @@ pub fn handle_command(
             push_torrents(state, chrome);
             state.push_state(chrome);
         }
-        IpcCommand::ListTorrentFiles { id } => {
+        IpcCommand::ListTorrentFiles { id, silent } => {
             match state.torrents.list_files(&id) {
                 Ok(files) => {
                     if let Ok(json) = serde_json::to_string(&serde_json::json!({ "id": id, "files": files })) {
                         let _ = chrome.evaluate_script(&format!("window.__dabShowTorrentFiles && window.__dabShowTorrentFiles({json});"));
                     }
                 }
-                Err(e) => toast(chrome, &format!("Could not list torrent files: {e}")),
+                Err(e) if !silent => toast(chrome, &format!("Could not list torrent files: {e}")),
+                Err(_) => {}
             }
         }
         IpcCommand::SetTorrentFiles { id, file_indices } => {
@@ -507,12 +519,14 @@ pub fn handle_command(
         IpcCommand::YtFetch { url } => {
             let proxy = proxy.clone();
             tokio::spawn(async move {
-                let payload = match dab_yt::fetch(&url).await {
-                    Ok(video) => serde_json::json!({ "ok": true, "video": video }),
-                    Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+                let vd = match dab_yt::extract_video_id_pub(&url) {
+                    Some(vid) => dab_yt::pot_jnn::fetch_visitor_data(&vid).await.ok(),
+                    None => None,
                 };
-                let payload = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
-                let _ = proxy.send_event(AppEvent::YtFetched { payload });
+                let _ = proxy.send_event(AppEvent::YtVisitorReady {
+                    url,
+                    visitor_data: vd,
+                });
             });
         }
         IpcCommand::OpenExternalLink { url } => {
@@ -643,6 +657,15 @@ pub fn handle_app_event(
 ) {
     match event {
         AppEvent::StateDirty => state.push_state(chrome),
+        AppEvent::AdblockCountUpdated => {
+            let count = state.adblock.blocked_count();
+            let _ = chrome.evaluate_script(&format!(
+                "window.__dabUpdateBlocked && window.__dabUpdateBlocked({count});"
+            ));
+        }
+        AppEvent::AdblockDecision { id, blocked } => {
+            crate::adblock_hook::apply_decision(id, blocked, proxy);
+        }
         AppEvent::TabNavigation { tab_id, url } => {
             if state.update_tab_navigation(&tab_id, &url) {
                 if tab_id == state.active_tab_id {
@@ -650,6 +673,7 @@ pub fn handle_app_event(
                 }
                 state.push_state(chrome);
             }
+            inject_cosmetic_for_tab(state, &tab_id, &url);
         }
         AppEvent::TabTitle { tab_id, title } => {
             if state.update_tab_title(&tab_id, &title) {
@@ -706,18 +730,26 @@ pub fn handle_app_event(
         AppEvent::AddTorrent { source } => {
             if state.settings.download_confirm_torrent {
                 prompt_download_confirm(
+                    state,
                     chrome,
+                    proxy,
                     serde_json::json!({ "kind": "torrent", "source": source }),
                 );
             } else {
-                add_torrent_internal(state, chrome, &source);
+                add_torrent_internal(state, chrome, &source, None);
             }
+        }
+        AppEvent::TorrentInspected { payload } => {
+            let _ =
+                chrome.evaluate_script(&format!("window.__dabUpdateTorrentInspect({payload});"));
         }
         AppEvent::PageDownload { url } => {
             let connections = state.settings.download_parts.clamp(1, 16) as u8;
             if state.settings.download_confirm_direct {
                 prompt_download_confirm(
+                    state,
                     chrome,
+                    proxy,
                     serde_json::json!({
                         "kind": "direct",
                         "url": url,
@@ -728,6 +760,10 @@ pub fn handle_app_event(
             } else {
                 start_download_internal(state, chrome, &url, connections, None);
             }
+        }
+        AppEvent::DownloadProbed { payload } => {
+            let _ =
+                chrome.evaluate_script(&format!("window.__dabUpdateDownloadProbe({payload});"));
         }
         AppEvent::NJobPrepared { id, modules, call } => {
             state.n_solver.submit(window, proxy, id, &modules, call);
@@ -762,6 +798,25 @@ pub fn handle_app_event(
             }
         }
         AppEvent::Ipc(raw) => handle_command(state, window, chrome, &raw, proxy),
+        AppEvent::YtVisitorReady { url, visitor_data } => {
+            if let Some(vd) = visitor_data {
+                if let Some(pot) = state.po_token.cached(&vd).map(str::to_string) {
+                    spawn_yt_fetch(proxy.clone(), url, Some(vd), Some(pot));
+                } else {
+                    state.po_token.request_mint(
+                        window,
+                        proxy,
+                        vd.clone(),
+                        crate::po_token::PendingPotJob::Fetch {
+                            url,
+                            visitor_data: vd,
+                        },
+                    );
+                }
+            } else {
+                spawn_yt_fetch(proxy.clone(), url, None, None);
+            }
+        }
         AppEvent::PotCreateReady { data_json } => {
             state.po_token.on_create_ready(&data_json);
         }
@@ -776,11 +831,11 @@ pub fn handle_app_event(
         }
         AppEvent::PotMinted { video_id, pot } => {
             let jobs = state.po_token.take_minted(&video_id, pot.clone());
-            dispatch_pot_jobs(state, chrome, jobs, pot.as_deref());
+            dispatch_pot_jobs(state, chrome, proxy, jobs, pot.as_deref());
         }
         AppEvent::PotFailed => {
             let jobs = state.po_token.fail_all();
-            dispatch_pot_jobs(state, chrome, jobs, None);
+            dispatch_pot_jobs(state, chrome, proxy, jobs, None);
         }
         AppEvent::CloseWindow => {}
     }
@@ -991,12 +1046,15 @@ pub fn apply_prefs_to_tabs(state: &AppState) {
     }
 }
 
-pub fn apply_color_scheme_to_tabs(state: &AppState, chrome: &WebView) {
+pub fn apply_color_scheme_to_tabs(state: &AppState, window: &Window, chrome: &WebView) {
     let mode = state.settings.theme_mode;
+    let dark = state.effective_dark();
+    webview_ops::set_window_bg_color(window, dark);
     webview_ops::apply_color_scheme(chrome, mode);
     for tab in &state.tabs {
         if let Some(wv) = &tab.webview {
             webview_ops::apply_color_scheme(wv, mode);
+            webview_ops::set_webview_bg_color(wv, dark);
         }
     }
 }
@@ -1176,6 +1234,7 @@ fn ensure_tab_webview(
     let title_proxy = proxy.clone();
     let title_tab_id = tab_id.clone();
     let popup_proxy = proxy.clone();
+    let popup_ab = adblock.clone();
     let download_proxy = proxy.clone();
     let adblock_for_hook = adblock.clone();
 
@@ -1184,9 +1243,16 @@ fn ensure_tab_webview(
         size: LogicalSize::new(size.width, (size.height - TOOLBAR_HEIGHT_PX).max(0.0)).into(),
     };
 
+    let dark = state.effective_dark();
+    let bg_rgba = if dark {
+        (12, 14, 20, 255)
+    } else {
+        (248, 250, 252, 255)
+    };
     let builder = WebViewBuilder::new()
         .with_url(&url)
         .with_incognito(is_private)
+        .with_background_color(bg_rgba)
         .with_bounds(bounds)
         .with_visible(false)
         .with_initialization_script(&crate::adblock_cosmetic::init_script(
@@ -1227,6 +1293,10 @@ fn ensure_tab_webview(
             });
         })
         .with_new_window_req_handler(move |target| {
+            if popup_ab.should_block_navigation(&target) {
+                let _ = popup_proxy.send_event(AppEvent::AdblockCountUpdated);
+                return false;
+            }
             let _ = popup_proxy.send_event(AppEvent::OpenNewTab { url: target });
             false
         })
@@ -1248,6 +1318,7 @@ fn ensure_tab_webview(
         webview_ops::install_source_changed_hook(&wv, tab_id.clone(), proxy.clone());
         webview_ops::set_zoom(&wv, settings.text_zoom_percent);
         webview_ops::apply_color_scheme(&wv, settings.theme_mode);
+        webview_ops::set_webview_bg_color(&wv, dark);
         webview_ops::apply_profile_prefs(&wv, &settings);
         if let Some(tab) = state.tabs.get_mut(tab_idx) {
             tab.webview = Some(wv);
@@ -1315,22 +1386,59 @@ fn start_muxed_internal(
     state.push_state(chrome);
 }
 
+fn supports_gvs_pot(url: &str) -> bool {
+    // Mirrors Android youtube_downloader.dart: only IOS and ANDROID (not ANDROID_VR / VISIONOS).
+    url.contains("c=IOS") || (url.contains("c=ANDROID") && !url.contains("c=ANDROID_VR"))
+}
+
+fn spawn_yt_fetch(
+    proxy: EventLoopProxy<AppEvent>,
+    url: String,
+    visitor_data: Option<String>,
+    po_token: Option<String>,
+) {
+    tokio::spawn(async move {
+        let payload = match dab_yt::fetch_with_tokens(
+            &url,
+            visitor_data.as_deref(),
+            po_token.as_deref(),
+        )
+        .await
+        {
+            Ok(video) => serde_json::json!({ "ok": true, "video": video }),
+            Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+        };
+        let payload = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
+        let _ = proxy.send_event(AppEvent::YtFetched { payload });
+    });
+}
+
 fn dispatch_pot_jobs(
     state: &AppState,
     chrome: &WebView,
+    proxy: &EventLoopProxy<AppEvent>,
     jobs: Vec<crate::po_token::PendingPotJob>,
     pot: Option<&str>,
 ) {
     for job in jobs {
         match job {
+            crate::po_token::PendingPotJob::Fetch { url, visitor_data } => {
+                spawn_yt_fetch(
+                    proxy.clone(),
+                    url,
+                    Some(visitor_data),
+                    pot.map(str::to_string),
+                );
+            }
             crate::po_token::PendingPotJob::Single {
                 url,
                 connections,
                 file_name,
             } => {
-                let final_url = pot
-                    .map(|p| dab_yt::pot_jnn::append_pot_param(&url, p))
-                    .unwrap_or(url);
+                let final_url = match pot {
+                    Some(p) if supports_gvs_pot(&url) => dab_yt::pot_jnn::append_pot_param(&url, p),
+                    _ => url,
+                };
                 start_download_internal(state, chrome, &final_url, connections, file_name);
             }
             crate::po_token::PendingPotJob::Muxed {
@@ -1339,11 +1447,11 @@ fn dispatch_pot_jobs(
                 file_name,
             } => {
                 let (v, a) = match pot {
-                    Some(p) => (
+                    Some(p) if supports_gvs_pot(&video_url) => (
                         dab_yt::pot_jnn::append_pot_param(&video_url, p),
                         dab_yt::pot_jnn::append_pot_param(&audio_url, p),
                     ),
-                    None => (video_url, audio_url),
+                    _ => (video_url, audio_url),
                 };
                 start_muxed_internal(state, chrome, &v, &a, &file_name);
             }
@@ -1369,8 +1477,13 @@ fn start_download_internal(
     state.push_state(chrome);
 }
 
-fn add_torrent_internal(state: &AppState, chrome: &WebView, source: &str) {
-    match state.torrents.add_magnet(source) {
+fn add_torrent_internal(
+    state: &AppState,
+    chrome: &WebView,
+    source: &str,
+    only_files: Option<Vec<usize>>,
+) {
+    match state.torrents.add_magnet_with_files(source, only_files) {
         Ok(item) => toast(chrome, &format!("Added torrent: {}", item.name)),
         Err(e) => toast(chrome, &format!("Could not add torrent: {e}")),
     }
@@ -1378,8 +1491,55 @@ fn add_torrent_internal(state: &AppState, chrome: &WebView, source: &str) {
     state.push_state(chrome);
 }
 
-fn prompt_download_confirm(chrome: &WebView, payload: serde_json::Value) {
+fn spawn_torrent_inspect(state: &AppState, proxy: EventLoopProxy<AppEvent>, source: String) {
+    let mgr = state.torrents.clone();
+    tokio::spawn(async move {
+        let payload = match mgr.inspect_source(&source).await {
+            Ok(info) => serde_json::json!({
+                "source": source,
+                "ok": true,
+                "name": info.name,
+                "total_bytes": info.total_bytes,
+                "files": info.files,
+            }),
+            Err(e) => serde_json::json!({
+                "source": source,
+                "ok": false,
+                "error": e.to_string(),
+            }),
+        };
+        let _ = proxy.send_event(AppEvent::TorrentInspected { payload });
+    });
+}
+
+fn prompt_download_confirm(
+    state: &AppState,
+    chrome: &WebView,
+    proxy: &EventLoopProxy<AppEvent>,
+    mut payload: serde_json::Value,
+) {
+    let is_torrent = payload.get("kind").and_then(|v| v.as_str()) == Some("torrent");
+    let save_dir = if is_torrent {
+        state.torrents.output_dir().to_path_buf()
+    } else {
+        state.downloader.default_dir().to_path_buf()
+    };
+    if let Some((free, total)) = crate::download_probe::disk_space(&save_dir) {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("disk_free".to_string(), serde_json::json!(free));
+            obj.insert("disk_total".to_string(), serde_json::json!(total));
+        }
+    }
     let _ = chrome.evaluate_script(&format!("window.__dabConfirmDownload({payload});"));
+    if is_torrent {
+        if let Some(source) = payload.get("source").and_then(|v| v.as_str()) {
+            spawn_torrent_inspect(state, proxy.clone(), source.to_string());
+        }
+    } else if let Some(url) = payload.get("url").and_then(|v| v.as_str()) {
+        if url.starts_with("http://") || url.starts_with("https://") {
+            crate::download_probe::spawn_http_probe(proxy.clone(), url.to_string(), save_dir);
+        }
+    }
 }
 
 fn active_webview(state: &AppState) -> Option<&WebView> {
@@ -1387,6 +1547,28 @@ fn active_webview(state: &AppState) -> Option<&WebView> {
         .active_tab()
         .filter(|t| !t.is_home)
         .and_then(|t| t.webview.as_ref())
+}
+
+fn inject_cosmetic_for_tab(state: &AppState, tab_id: &str, url: &str) {
+    let css = state.adblock.cosmetic_css(url);
+    if css.is_empty() {
+        return;
+    }
+    let Some(wv) = state
+        .tabs
+        .iter()
+        .find(|t| t.id == tab_id && !t.is_home)
+        .and_then(|t| t.webview.as_ref())
+    else {
+        return;
+    };
+    let Ok(css_json) = serde_json::to_string(&css) else {
+        return;
+    };
+    let js = format!(
+        "(function(){{try{{var s=document.getElementById('__dab-cosmetic-css');if(!s){{s=document.createElement('style');s.id='__dab-cosmetic-css';(document.head||document.documentElement).appendChild(s);}}s.textContent={css_json};}}catch(_){{}}}})();"
+    );
+    let _ = wv.evaluate_script(&js);
 }
 
 fn eval_active(state: &AppState, script: &str) {

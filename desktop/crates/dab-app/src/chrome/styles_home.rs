@@ -23,7 +23,7 @@ pub const CSS_HOME: &str = r#"
     font-family: var(--mono); font-size: 10px; font-weight: 500;
     letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-muted);
   }
-  .hero-kicker img { width: 14px; height: 14px; object-fit: contain; filter: var(--logo-filter); }
+  .hero-kicker img { width: 16px; height: 16px; object-fit: contain; filter: none; background: #FFFFFF; border-radius: 3px; padding: 1px; }
   .hero-kicker-sep { opacity: 0.5; }
   .hero-kicker.centered { justify-content: center; }
   .home-hero h1 {
@@ -117,6 +117,7 @@ pub const CSS_HOME: &str = r#"
     display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
     gap: 22px 26px; align-items: start;
   }
+  .home-split.single { grid-template-columns: 1fr; }
   .home-panel { min-width: 0; }
   .home-list {
     background: var(--surface); border: 1px solid var(--outline-soft);

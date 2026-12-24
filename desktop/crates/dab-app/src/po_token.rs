@@ -19,8 +19,12 @@ window.__dabMintPot=function(id,bytes){try{const p=obtainPoToken(webPoSignalOutp
 ipcPost({kind:"init"});
 </script></head><body></body></html>"#;
 
-/// A YouTube download waiting for a minted BotGuard `&pot=` token.
+/// A YouTube operation waiting for a minted BotGuard `poToken`.
 pub enum PendingPotJob {
+    Fetch {
+        url: String,
+        visitor_data: String,
+    },
     Single {
         url: String,
         connections: u8,

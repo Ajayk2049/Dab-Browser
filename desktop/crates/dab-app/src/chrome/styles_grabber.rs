@@ -147,6 +147,31 @@ pub const CSS_GRABBER: &str = r##"
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+  }
+
+  .grabber-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--outline);
+    border-top-color: var(--on-surface);
+    border-radius: 999px;
+    animation: grabberSpin 0.7s linear infinite;
+  }
+  @keyframes grabberSpin {
+    to { transform: rotate(360deg); }
+  }
+
+  .toast-anchored {
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--on-surface);
+    border: 1px solid var(--outline);
+    font-size: 11.5px;
+    font-weight: 500;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    white-space: nowrap;
+    pointer-events: none;
   }
 "##;

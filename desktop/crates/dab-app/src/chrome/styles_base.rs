@@ -124,7 +124,7 @@ pub fn css_base(strip_h: f64, nav_h: f64, toolbar_h: f64) -> String {
     --brand-container: {brand_container_dark};
     --on-brand-container: {on_brand_container_dark};
     --radio-off: #4A5468;
-    --logo-filter: invert(1);
+    --logo-filter: none;
     --input-bg: #181D2A;
   }}
 
@@ -137,6 +137,7 @@ pub fn css_base(strip_h: f64, nav_h: f64, toolbar_h: f64) -> String {
     font-size: var(--body-md); line-height: 1.45;
     user-select: none; -webkit-font-smoothing: antialiased;
   }}
+  body.home-active, body.internal-active {{ background: var(--bg) !important; }}
   html.overlay-open, body.overlay-open {{ background: transparent !important; }}
   button, input, select, textarea {{ font-family: inherit; color: inherit; font-size: inherit; }}
   button {{ cursor: pointer; }}

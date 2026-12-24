@@ -189,42 +189,56 @@ pub fn install_source_changed_hook(
 
 /// Raises the chrome child WebView HWND above all tab content WebViews so
 /// popup modals and menus always render and receive clicks on top of live pages.
+/// Filters out hidden 1x1 utility WebViews (`n_solver`, `po_token`) that also sit at y=0.
 #[cfg(target_os = "windows")]
 pub fn raise_chrome_above_tabs(window: &tao::window::Window) {
     use tao::platform::windows::WindowExtWindows;
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindow, GetWindowRect, SetWindowPos, GW_CHILD, GW_HWNDNEXT, HWND_TOP, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE,
+        GetWindow, GetWindowRect, IsWindowVisible, SetWindowPos, GW_CHILD, GW_HWNDNEXT, HWND_TOP,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     };
 
     let parent = HWND(window.hwnd() as *mut core::ffi::c_void);
-    let mut children: Vec<(HWND, i32)> = Vec::new();
+    let mut best: Option<(HWND, i32, i32)> = None;
     unsafe {
         let mut child = GetWindow(parent, GW_CHILD).unwrap_or_default();
         while !child.0.is_null() {
-            let mut rect = RECT::default();
-            if GetWindowRect(child, &mut rect).is_ok() {
-                children.push((child, rect.top));
+            if IsWindowVisible(child).as_bool() {
+                let mut rect = RECT::default();
+                if GetWindowRect(child, &mut rect).is_ok() {
+                    let w = rect.right - rect.left;
+                    let h = rect.bottom - rect.top;
+                    if w > 10 && h > 10 {
+                        // Chrome is always the topmost (smallest `rect.top`) and tallest
+                        // visible child when an overlay is open.
+                        let take = match best {
+                            None => true,
+                            Some((_, best_top, best_h)) => {
+                                rect.top < best_top || (rect.top == best_top && h > best_h)
+                            }
+                        };
+                        if take {
+                            best = Some((child, rect.top, h));
+                        }
+                    }
+                }
             }
             child = GetWindow(child, GW_HWNDNEXT).unwrap_or_default();
         }
     }
-    if children.len() < 2 {
-        return;
-    }
-    children.sort_by_key(|(_, top)| *top);
-    let chrome_hwnd = children[0].0;
-    unsafe {
-        let _ = SetWindowPos(
-            chrome_hwnd,
-            Some(HWND_TOP),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        );
+    if let Some((chrome_hwnd, _, _)) = best {
+        unsafe {
+            let _ = SetWindowPos(
+                chrome_hwnd,
+                Some(HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
     }
 }
 
@@ -248,3 +262,66 @@ pub fn open_external(url: &str) {
 pub fn open_external(url: &str) {
     let _ = url;
 }
+
+/// Sets the Win32 main window background brush to match the active Dab theme
+/// so creating, resizing, hiding, or closing child WebViews never flashes white.
+#[cfg(target_os = "windows")]
+pub fn set_window_bg_color(window: &tao::window::Window, dark: bool) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Foundation::{COLORREF, HWND};
+    use windows::Win32::Graphics::Gdi::{CreateSolidBrush, DeleteObject, InvalidateRect, HGDIOBJ};
+    use windows::Win32::UI::WindowsAndMessaging::{SetClassLongPtrW, GCLP_HBRBACKGROUND};
+
+    // COLORREF is 0x00BBGGRR: dark = #0C0E14, light = #F8FAFC.
+    let color = if dark {
+        COLORREF(0x0014_0E0C)
+    } else {
+        COLORREF(0x00FC_FAF8)
+    };
+    let hwnd = HWND(window.hwnd() as *mut core::ffi::c_void);
+    unsafe {
+        let brush = CreateSolidBrush(color);
+        let prev = SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, brush.0 as isize);
+        if prev != 0 {
+            let _ = DeleteObject(HGDIOBJ(prev as *mut core::ffi::c_void));
+        }
+        let _ = InvalidateRect(Some(hwnd), None, true);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_window_bg_color(_window: &tao::window::Window, _dark: bool) {}
+
+/// Sets WebView2's `DefaultBackgroundColor` so newly opened/navigating tabs
+/// never paint an opaque white frame before the webpage renders.
+#[cfg(target_os = "windows")]
+pub fn set_webview_bg_color(webview: &WebView, dark: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows_core::Interface;
+    use wry::WebViewExtWindows;
+
+    let Ok(ctrl2) = webview.controller().cast::<ICoreWebView2Controller2>() else {
+        return;
+    };
+    let color = if dark {
+        COREWEBVIEW2_COLOR {
+            A: 255,
+            R: 12,
+            G: 14,
+            B: 20,
+        }
+    } else {
+        COREWEBVIEW2_COLOR {
+            A: 255,
+            R: 248,
+            G: 250,
+            B: 252,
+        }
+    };
+    unsafe {
+        let _ = ctrl2.SetDefaultBackgroundColor(color);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_webview_bg_color(_webview: &WebView, _dark: bool) {}

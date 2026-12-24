@@ -9,13 +9,18 @@ pub const CSS_SHELL: &str = r#"
   body.private .titlebar { background: var(--private-strip); border-bottom-color: transparent; }
 
   .brand-mark {
-    width: 28px; height: 28px; margin-bottom: 6px; margin-right: 4px;
+    width: 24px; height: 24px; margin-bottom: 8px; margin-right: 6px;
     display: inline-flex; align-items: center; justify-content: center;
     flex-shrink: 0; cursor: default;
+    background: #FFFFFF; border-radius: 6px;
   }
-  .brand-mark img { width: 19px; height: 19px; object-fit: contain; filter: var(--logo-filter); }
-  .brand-mark.lg { width: 34px; height: 34px; margin: 0; border-radius: var(--r-md); border: 1px solid var(--outline-soft); background: var(--surface-container); }
-  .brand-mark.lg img { width: 20px; height: 20px; }
+  .brand-mark img { width: 17px; height: 17px; object-fit: contain; filter: none; }
+  .brand-mark.lg {
+    width: 34px; height: 34px; margin: 0; padding: 5px;
+    border-radius: 8px; border: 1px solid var(--outline-soft); background: #FFFFFF;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .brand-mark.lg img { width: 100%; height: 100%; object-fit: contain; display: block; filter: none; }
 
   .tab-list {
     display: flex; align-items: flex-end; gap: 2px; height: 100%;
@@ -52,7 +57,7 @@ pub const CSS_SHELL: &str = r#"
     flex-shrink: 0; color: var(--on-muted); border-radius: 3px; overflow: hidden;
   }
   .tab-favicon { width: 15px; height: 15px; object-fit: contain; }
-  .tab-favicon.logo-tab { filter: var(--logo-filter); }
+  .tab-favicon.logo-tab { filter: none; background: #FFFFFF; border-radius: 3px; padding: 1px; }
   .tab-favicon-wrap .fav-img { width: 15px; height: 15px; object-fit: contain; }
   .tab-fallback {
     width: 15px; height: 15px; border-radius: 3px; background: var(--brand-soft);

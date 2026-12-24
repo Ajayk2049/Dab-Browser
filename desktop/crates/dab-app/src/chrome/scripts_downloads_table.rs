@@ -239,8 +239,21 @@ pub const SCRIPTS_DOWNLOADS_TABLE: &str = r##"
 
     const tfiles = it.kind === 'torrent' && typeof openTorrentFiles !== 'undefined' && openTorrentFiles[it.id]
       ? `<div class="dl-date-hdr">Files (${openTorrentFiles[it.id].length})</div><div class="torrent-files-panel">${openTorrentFiles[it.id].map((f) => {
-          const done = f.downloaded_bytes >= f.size_bytes && f.size_bytes > 0;
-          return `<div class="torrent-file-row"><input type="checkbox" ${f.selected ? 'checked' : ''} data-tfile-check="${escapeAttr(it.id)}" data-tfile-idx="${f.index}"><span class="torrent-file-name" title="${escapeAttr(f.name)}">${escapeHtml(f.name)}</span><span class="torrent-file-size">${formatBytes(f.downloaded_bytes)} / ${formatBytes(f.size_bytes)}</span>${done ? `<button class="pill-btn tonal sm" data-tfile-open="${escapeAttr(it.id)}" data-tfile-idx="${f.index}">Open</button>` : ''}</div>`;
+          const total = Number(f.size_bytes) || 0;
+          const got = Number(f.downloaded_bytes) || 0;
+          const pct = total > 0 ? Math.min(100, (got / total) * 100) : 0;
+          const done = total > 0 && got >= total;
+          return `<div class="torrent-file-row">
+            <input type="checkbox" ${f.selected ? 'checked' : ''} data-tfile-check="${escapeAttr(it.id)}" data-tfile-idx="${f.index}">
+            <div class="torrent-file-main">
+              <span class="torrent-file-name" title="${escapeAttr(f.name)}">${escapeHtml(f.name)}</span>
+              <div class="torrent-file-prog">
+                <div class="tfile-bar"><span style="width:${pct.toFixed(1)}%"></span></div>
+                <span class="torrent-file-size">${formatBytes(got)} / ${formatBytes(total)} · ${Math.round(pct)}%</span>
+              </div>
+            </div>
+            ${done ? `<button class="pill-btn tonal sm" type="button" data-tfile-open="${escapeAttr(it.id)}" data-tfile-idx="${f.index}">Open</button>` : ''}
+          </div>`;
         }).join('')}</div>`
       : '';
     body.innerHTML = `<div class="dl-insp-grid">${meta.map(([k, v]) => `<div class="dl-insp-k">${escapeHtml(k)}</div><div class="dl-insp-v">${v}</div>`).join('')}</div><div class="dl-insp-actions">${acts}</div>${tfiles}`;

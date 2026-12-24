@@ -20,10 +20,11 @@ struct ClientProfile {
     os_version: &'static str,
     android_sdk: Option<u32>,
     platform: Option<&'static str>,
+    gvs_pot: bool,
 }
 
-/// Client order prefers `ANDROID_VR` first because `VISIONOS` adaptive streams
-/// are frequently rejected with HTTP 403 by `googlevideo.com` on desktop.
+/// Client order mirrors Android: `ANDROID_VR` / `VISIONOS` (`gvs_pot: false`),
+/// then `ANDROID` / `IOS` (`gvs_pot: true`).
 const CLIENT_PROFILES: &[ClientProfile] = &[
     ClientProfile {
         name: "ANDROID_VR",
@@ -37,6 +38,7 @@ const CLIENT_PROFILES: &[ClientProfile] = &[
         os_version: "12L",
         android_sdk: Some(32),
         platform: None,
+        gvs_pot: false,
     },
     ClientProfile {
         name: "VISIONOS",
@@ -50,6 +52,7 @@ const CLIENT_PROFILES: &[ClientProfile] = &[
         os_version: "25.6.0.23O471",
         android_sdk: None,
         platform: Some("MOBILE"),
+        gvs_pot: false,
     },
     ClientProfile {
         name: "IOS",
@@ -63,6 +66,7 @@ const CLIENT_PROFILES: &[ClientProfile] = &[
         os_version: "18.3.2.22D82",
         android_sdk: None,
         platform: None,
+        gvs_pot: true,
     },
     ClientProfile {
         name: "ANDROID",
@@ -76,43 +80,85 @@ const CLIENT_PROFILES: &[ClientProfile] = &[
         os_version: "14",
         android_sdk: Some(34),
         platform: None,
+        gvs_pot: true,
     },
 ];
 
-/// Fetches metadata and direct stream URLs for a YouTube video using YouTube's
-/// Innertube player endpoint, mirroring Android's multi-client order.
+/// Fetches metadata and direct stream URLs using YouTube's Innertube player
+/// endpoint without a pre-minted BotGuard PoToken.
 pub async fn fetch(url_or_id: &str) -> Result<YtVideo, YtError> {
+    fetch_with_tokens(url_or_id, None, None).await
+}
+
+/// Fetches metadata and direct stream URLs with optional `(visitor_data, po_token)`
+/// matching Dab Browser Android's `YoutubeDownloader`: binds `serviceIntegrityDimensions.poToken`
+/// and `X-Goog-Visitor-Id` on the player request, attaches URL-encoded `&pot=` only on
+/// `gvs_pot` clients (`IOS`, `ANDROID`), and probes both byte `0` and `90%` of `clen`.
+pub async fn fetch_with_tokens(
+    url_or_id: &str,
+    visitor_data_in: Option<&str>,
+    po_token: Option<&str>,
+) -> Result<YtVideo, YtError> {
     let video_id = extract_video_id(url_or_id)
         .ok_or_else(|| YtError::InvalidUrl(url_or_id.trim().to_string()))?;
 
-    let visitor_data = fetch_visitor_data(&video_id).await.ok();
+    let fetched_vd = match visitor_data_in.filter(|s| !s.is_empty()) {
+        Some(v) => Some(v.to_string()),
+        None => pot_jnn::fetch_visitor_data(&video_id).await.ok(),
+    };
+    let pot = po_token.filter(|s| !s.is_empty());
+
+    // When we have a visitorData-bound PoToken, prefer `gvs_pot` clients first
+    // (mirrors Android's IOS -> VISIONOS -> ANDROID_VR -> ANDROID strategy).
+    let order: Vec<&ClientProfile> = if pot.is_some() {
+        let mut v: Vec<&ClientProfile> = CLIENT_PROFILES.iter().filter(|c| c.gvs_pot).collect();
+        v.extend(CLIENT_PROFILES.iter().filter(|c| !c.gvs_pot));
+        v
+    } else {
+        CLIENT_PROFILES.iter().collect()
+    };
+
     let mut errors = Vec::new();
     let mut fallback: Option<YtVideo> = None;
-    for profile in CLIENT_PROFILES {
-        match fetch_with_profile(&video_id, profile, visitor_data.as_deref()).await {
-            Ok(video) => {
-                // Probe one adaptive stream URL (prefers video_only) so a client
-                // returning HTTP 403 (e.g. VISIONOS without PO token) falls through
-                // to the next client (`ANDROID_VR`, `IOS`, `ANDROID`).
-                let probe_url = video
+    for profile in order {
+        match fetch_with_profile(&video_id, profile, fetched_vd.as_deref(), pot).await {
+            Ok(mut video) => {
+                if profile.gvs_pot {
+                    if let Some(p) = pot {
+                        for fmt in &mut video.formats {
+                            fmt.url = pot_jnn::append_pot_param(&fmt.url, p);
+                        }
+                    }
+                }
+                let probe_target = video
                     .formats
                     .iter()
                     .find(|f| f.kind == YtKind::VideoOnly)
                     .or_else(|| video.formats.first())
-                    .map(|f| f.url.as_str());
-                let ok = match probe_url {
-                    Some(u) => probe_stream_ok(u, profile.user_agent).await,
+                    .map(|f| (f.url.as_str(), f.size_bytes));
+                let ok = match probe_target {
+                    Some((u, sz)) => probe_stream_ok(u, profile.user_agent, sz).await,
                     None => true,
                 };
                 if ok {
+                    eprintln!(
+                        "[dab-yt] selected client={} (gvs_pot={}, has_pot={})",
+                        profile.name,
+                        profile.gvs_pot,
+                        pot.is_some()
+                    );
                     return Ok(video);
                 }
+                eprintln!("[dab-yt] client={} failed stream tail probe (HTTP 403)", profile.name);
                 errors.push(format!("{}: stream probe HTTP 403", profile.name));
                 if fallback.is_none() {
                     fallback = Some(video);
                 }
             }
-            Err(err) => errors.push(format!("{}: {err}", profile.name)),
+            Err(err) => {
+                eprintln!("[dab-yt] client={} error: {err}", profile.name);
+                errors.push(format!("{}: {err}", profile.name));
+            }
         }
     }
     if let Some(video) = fallback {
@@ -121,7 +167,7 @@ pub async fn fetch(url_or_id: &str) -> Result<YtVideo, YtError> {
     Err(YtError::Network(errors.join(" | ")))
 }
 
-async fn probe_stream_ok(url: &str, user_agent: &str) -> bool {
+async fn probe_stream_ok(url: &str, user_agent: &str, size_bytes: Option<u64>) -> bool {
     let Ok(client) = Client::builder()
         .user_agent(user_agent)
         .connect_timeout(std::time::Duration::from_secs(6))
@@ -130,7 +176,7 @@ async fn probe_stream_ok(url: &str, user_agent: &str) -> bool {
     else {
         return true;
     };
-    match client
+    let head_ok = match client
         .get(url)
         .header("Accept-Encoding", "identity")
         .header("Cookie", "SOCS=CAE=")
@@ -140,7 +186,28 @@ async fn probe_stream_ok(url: &str, user_agent: &str) -> bool {
     {
         Ok(resp) => resp.status().as_u16() != 403,
         Err(_) => true,
+    };
+    if !head_ok {
+        return false;
     }
+    // Probe at 90% of `clen` to catch any mid-stream PO-token wall (13–24 MiB+).
+    if let Some(total) = size_bytes.filter(|&n| n > 10 * 1024 * 1024) {
+        let start = (total as f64 * 0.90) as u64;
+        let end = (start + 1023).min(total - 1);
+        if let Ok(resp) = client
+            .get(url)
+            .header("Accept-Encoding", "identity")
+            .header("Cookie", "SOCS=CAE=")
+            .header("Range", format!("bytes={start}-{end}"))
+            .send()
+            .await
+        {
+            if resp.status().as_u16() == 403 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 async fn fetch_visitor_data(video_id: &str) -> Result<String, YtError> {
@@ -179,6 +246,7 @@ async fn fetch_with_profile(
     video_id: &str,
     profile: &ClientProfile,
     visitor_data: Option<&str>,
+    po_token: Option<&str>,
 ) -> Result<YtVideo, YtError> {
     let client = Client::builder()
         .user_agent(profile.user_agent)
@@ -208,7 +276,7 @@ async fn fetch_with_profile(
         client_ctx["visitorData"] = serde_json::json!(vd);
     }
 
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "context": { "client": client_ctx },
         "videoId": video_id,
         "contentCheckOk": true,
@@ -217,15 +285,22 @@ async fn fetch_with_profile(
             "contentPlaybackContext": { "html5Preference": "HTML5_PREF_WANTS" }
         }
     });
+    if let Some(pot) = po_token.filter(|s| !s.is_empty()) {
+        body["serviceIntegrityDimensions"] = serde_json::json!({ "poToken": pot });
+    }
     let endpoint = format!("https://{}/youtubei/v1/player?prettyPrint=false", profile.host);
-    let response = client
+    let mut req = client
         .post(&endpoint)
         .header("Content-Type", "application/json")
         .header("Origin", format!("https://{}", profile.host))
         .header("Referer", format!("https://{}/", profile.host))
         .header("Cookie", "SOCS=CAE=")
         .header("X-YouTube-Client-Name", profile.header_id)
-        .header("X-YouTube-Client-Version", profile.version)
+        .header("X-YouTube-Client-Version", profile.version);
+    if let Some(vd) = visitor_data.filter(|s| !s.is_empty()) {
+        req = req.header("X-Goog-Visitor-Id", vd);
+    }
+    let response = req
         .body(body.to_string())
         .send()
         .await
@@ -518,6 +593,10 @@ fn suggested_name(title: &str, video_id: &str, suffix: &str, ext: &str) -> Strin
     } else {
         format!("{base} ({suffix}).{ext}")
     }
+}
+
+pub fn extract_video_id_pub(input: &str) -> Option<String> {
+    extract_video_id(input)
 }
 
 fn extract_video_id(input: &str) -> Option<String> {

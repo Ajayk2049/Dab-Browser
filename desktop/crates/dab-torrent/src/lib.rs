@@ -2,9 +2,9 @@ mod files;
 pub mod models;
 mod persistence;
 
-pub use models::{TorrentError, TorrentFileEntry, TorrentItem, TorrentStatus};
+pub use models::{TorrentError, TorrentFileEntry, TorrentInspection, TorrentItem, TorrentStatus};
 
-use librqbit::{AddTorrent, Session, SessionOptions, SessionPersistenceConfig};
+use librqbit::{AddTorrent, AddTorrentOptions, Session, SessionOptions, SessionPersistenceConfig};
 use persistence::PersistedTorrent;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -134,8 +134,33 @@ impl TorrentManager {
         persistence::save_tracked(&out);
     }
 
+    /// Inspects a magnet link, `.torrent` URL, or local `.torrent` path without
+    /// adding or starting it. Times out after 25s if magnet metadata is slow.
+    pub async fn inspect_source(&self, raw_source: &str) -> Result<TorrentInspection, TorrentError> {
+        let source = raw_source.trim();
+        let is_remote = source.starts_with("magnet:?")
+            || source.starts_with("http://")
+            || source.starts_with("https://");
+        if !(is_remote || Path::new(source).is_file()) {
+            return Err(TorrentError::InvalidSource(source.to_string()));
+        }
+        let session = self.get_session().await?;
+        tokio::time::timeout(std::time::Duration::from_secs(25), files::inspect(&session, source))
+            .await
+            .map_err(|_| TorrentError::Session("metadata lookup timed out".into()))?
+    }
+
     /// Accepts a magnet link, a direct `.torrent` URL, or a local `.torrent` path.
     pub fn add_magnet(&self, raw_source: &str) -> Result<TorrentItem, TorrentError> {
+        self.add_magnet_with_files(raw_source, None)
+    }
+
+    /// Same as `add_magnet`, optionally restricting the download to `only_files`.
+    pub fn add_magnet_with_files(
+        &self,
+        raw_source: &str,
+        only_files: Option<Vec<usize>>,
+    ) -> Result<TorrentItem, TorrentError> {
         let source = raw_source.trim();
         let is_remote = source.starts_with("magnet:?")
             || source.starts_with("http://")
@@ -167,7 +192,7 @@ impl TorrentManager {
 
         let (manager, source_owned) = (self.clone(), source.to_string());
         tokio::spawn(async move {
-            if let Err(err) = manager.start_inner(&id, &source_owned).await {
+            if let Err(err) = manager.start_inner(&id, &source_owned, only_files).await {
                 if let Some(entry) = manager.items.lock().unwrap().get_mut(&id) {
                     entry.item.status = TorrentStatus::Error;
                     entry.item.error = Some(err.to_string());
@@ -177,7 +202,12 @@ impl TorrentManager {
         Ok(initial)
     }
 
-    async fn start_inner(&self, id: &str, source: &str) -> Result<(), TorrentError> {
+    async fn start_inner(
+        &self,
+        id: &str,
+        source: &str,
+        only_files: Option<Vec<usize>>,
+    ) -> Result<(), TorrentError> {
         let session = self.get_session().await?;
         let add = if source.starts_with("magnet:?")
             || source.starts_with("http://")
@@ -187,8 +217,13 @@ impl TorrentManager {
         } else {
             AddTorrent::from_bytes(tokio::fs::read(source).await?)
         };
+        let opts = AddTorrentOptions {
+            only_files,
+            overwrite: true,
+            ..Default::default()
+        };
         let handle = session
-            .add_torrent(add, None)
+            .add_torrent(add, Some(opts))
             .await
             .map_err(|e| TorrentError::Session(e.to_string()))?
             .into_handle()
