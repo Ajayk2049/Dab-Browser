@@ -169,6 +169,7 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
         val session = sessions.remove(tabId) ?: return
         val host = hostViewRef?.get()
         val wasAttached = host != null && host.attachedTabId == tabId
+        android.util.Log.d("TabsClose", "closeSession tabId=$tabId attached=${host?.attachedTabId} wasAttached=$wasAttached remaining=${sessions.size}")
         if (wasAttached) {
             host?.detachCurrentSession()
         }

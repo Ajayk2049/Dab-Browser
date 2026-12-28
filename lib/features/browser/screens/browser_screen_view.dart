@@ -51,8 +51,6 @@ mixin _BrowserViewMixin on
     // Keep both pools mounted so switching normal/private does not tear down
     // the other pool's GeckoViews and reload every tab on return.
     final allTabs = [..._normalTabs, ..._privateTabs];
-    final rawIndex = allTabs.indexWhere((t) => t.id == _activeTabId);
-    final activeIndex = rawIndex < 0 ? 0 : rawIndex;
     final canReturnFromNewTab = _activeTab.isHome &&
         _lastTabIdBeforeNewTab != null &&
         _activeTabs.any((t) => t.id == _lastTabIdBeforeNewTab);
@@ -120,15 +118,21 @@ mixin _BrowserViewMixin on
                   // views) still avoids the keyboard exactly as before; the
                   // Gecko host below is exempt, which is the whole point.
                   padding: EdgeInsets.only(bottom: keyboardInset),
-                  child: IndexedStack(
-                    index: activeIndex,
+                  child: Stack(
                     children: [
+                      // Use per-tab keyed Offstage slots instead of IndexedStack so
+                      // closing a tab before the active tab never shifts an index
+                      // integer or disrupts the active tab's widget/PlatformView layer.
                       for (final tab in allTabs)
-                        _cachedTabView(
-                          tab,
-                          keyboardOpen: keyboardOpen,
-                          bottomInset: bottomInset,
-                          devicePixelRatio: devicePixelRatio,
+                        Offstage(
+                          key: ValueKey('tab_slot_${tab.id}'),
+                          offstage: tab.id != _activeTab.id,
+                          child: _cachedTabView(
+                            tab,
+                            keyboardOpen: keyboardOpen,
+                            bottomInset: bottomInset,
+                            devicePixelRatio: devicePixelRatio,
+                          ),
                         ),
                     ],
                   ),

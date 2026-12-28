@@ -185,6 +185,7 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
 
   @override
   void dispose() {
+    debugPrint('[TabsClose] GeckoBrowserView.dispose tabId=${widget.tabId} isActive=${widget.isActive}');
     _liveStates.remove(this);
     _channel?.setMethodCallHandler(null);
     widget.controller.unbindSession(widget.tabId);
