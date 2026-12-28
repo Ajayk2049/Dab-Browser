@@ -10,6 +10,7 @@ class BrowserTabInfo {
   final String url;
   final bool isActive;
   final bool isPrivate;
+  final bool isPlayingMedia;
 
   const BrowserTabInfo({
     required this.id,
@@ -17,6 +18,7 @@ class BrowserTabInfo {
     required this.url,
     required this.isActive,
     this.isPrivate = false,
+    this.isPlayingMedia = false,
   });
 
   /// Page title, falling back to the host so a tab is never a blank row.
@@ -87,6 +89,7 @@ class BrowserTabSession {
   bool isBookmarked = false;
   bool isLoaded = false;
   bool isDesktopMode = false;
+  bool isPlayingMedia = false;
 
   bool get isHome => url == 'Welcome to Dab Browser' || url == 'dab.app/home' || url.isEmpty;
 
@@ -112,6 +115,7 @@ class BrowserTabSession {
       url: url,
       isActive: isActive,
       isPrivate: isPrivate,
+      isPlayingMedia: isPlayingMedia,
     );
   }
 }

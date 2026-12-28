@@ -37,7 +37,8 @@ class MainActivity : FlutterActivity() {
         const val ACTION_CLOSE_PRIVATE_TABS = "com.dab.browser.CLOSE_PRIVATE_TABS"
         const val ACTION_NEW_TAB = "com.dab.browser.ACTION_NEW_TAB"
         const val ACTION_NEW_PRIVATE_TAB = "com.dab.browser.ACTION_NEW_PRIVATE_TAB"
-        private const val PRIVATE_NOTIFICATION_ID = 9002
+        const val PRIVATE_NOTIFICATION_ID_PUBLIC = 9002
+        private const val PRIVATE_NOTIFICATION_ID = PRIVATE_NOTIFICATION_ID_PUBLIC
         private val nextRequestCode = AtomicInteger(4000)
         private val pendingActivityResults = ConcurrentHashMap<Int, (Int, Intent?) -> Unit>()
         private val pendingPermissionRequests = ConcurrentHashMap<Int, (Boolean) -> Unit>()
@@ -100,6 +101,12 @@ class MainActivity : FlutterActivity() {
         }
 
         fun extractIncomingIntentUrl(context: Context, intent: Intent?): String? {
+            if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+                val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim() ?: return null
+                val urlMatch = Regex("""https?://[^\s<>'"]+""", RegexOption.IGNORE_CASE).find(shared)
+                if (urlMatch != null) return urlMatch.value.trimEnd('.', ',', ')', ']', ';')
+                return null
+            }
             if (intent?.action != Intent.ACTION_VIEW) return null
             val preResolved = intent.getStringExtra(EXTRA_RESOLVED_EXTERNAL_URL)?.trim()
             if (!preResolved.isNullOrEmpty()) return preResolved
@@ -1067,7 +1074,15 @@ class MainActivity : FlutterActivity() {
                 .setSmallIcon(android.R.drawable.ic_menu_close_clear_cancel).setContentTitle("Close all private tabs")
                 .setContentText("$count open • Touch to close and erase data").setOngoing(true).setContentIntent(pi).build()
             nm.notify(PRIVATE_NOTIFICATION_ID, notif)
-        } else nm.cancel(PRIVATE_NOTIFICATION_ID)
+            try {
+                startService(Intent(this, PrivateSessionService::class.java))
+            } catch (_: Throwable) {}
+        } else {
+            nm.cancel(PRIVATE_NOTIFICATION_ID)
+            try {
+                stopService(Intent(this, PrivateSessionService::class.java))
+            } catch (_: Throwable) {}
+        }
     }
 
     @Suppress("DEPRECATION")

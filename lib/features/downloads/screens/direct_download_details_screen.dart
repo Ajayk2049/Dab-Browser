@@ -195,14 +195,52 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
               ),
               const SizedBox(height: 16.0),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(_task.progressPercentage, style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w700, color: fgColor)),
-                  Text(DownloadDetailComponents.buildProgressSummary(_task), style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w500, color: subColor)),
+                  const SizedBox(width: 12.0),
+                  Expanded(
+                    child: Text(
+                      _task.status == DownloadStatus.failed
+                          ? 'Failed'
+                          : DownloadDetailComponents.buildProgressSummary(_task),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w500, color: subColor),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 8.0),
               DownloadDetailComponents.buildProgressBar(progress: _task.progress, isDark: isDark),
+              if (_task.status == DownloadStatus.failed && (_task.errorMessage?.trim().isNotEmpty ?? false)) ...[
+                const SizedBox(height: 12.0),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF1A1F2C) : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(10.0),
+                    border: Border.all(color: borderColor),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1.0),
+                        child: Icon(PhosphorIcons.warningCircle, size: 15, color: subColor),
+                      ),
+                      const SizedBox(width: 8.0),
+                      Expanded(
+                        child: Text(
+                          _task.errorMessage!.trim(),
+                          style: TextStyle(fontFamily: 'Inter', fontSize: 12, height: 1.4, fontWeight: FontWeight.w500, color: subColor),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16.0),
               Row(
                 children: [

@@ -56,9 +56,35 @@ class TabPersistenceService {
   TabPersistenceService._internal();
 
   static const String _fileName = 'tabs_session.json';
+  static const String _backupFileName = 'tabs_session.json.bak';
+  Future<void> _writeChain = Future.value();
 
   static bool _isValidUrl(String url) =>
       url.isNotEmpty && url != 'Welcome to Dab Browser' && url != 'dab.app/home';
+
+  TabSessionSnapshot? _tryDecode(String? content, {required int currentMs}) {
+    if (content == null || content.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(content);
+      List<dynamic> rawTabs = const [];
+      String? activeUrl;
+      if (decoded is List<dynamic>) {
+        rawTabs = decoded;
+      } else if (decoded is Map<String, dynamic>) {
+        rawTabs = decoded['tabs'] as List<dynamic>? ?? const [];
+        activeUrl = decoded['activeTabUrl'] as String?;
+      }
+      final parsed = rawTabs
+          .whereType<Map<String, dynamic>>()
+          .map((m) => TabPersistenceRecord.fromJson(m, fallbackTimestampMs: currentMs))
+          .where((t) => _isValidUrl(t.url))
+          .toList();
+      return TabSessionSnapshot(tabs: parsed, activeTabUrl: activeUrl);
+    } catch (e) {
+      debugPrint('TabPersistenceService decode error: $e');
+      return null;
+    }
+  }
 
   /// Loads saved tabs, optionally pruning any inactive tab older than [autoCloseAfterDays].
   Future<TabSessionSnapshot> loadSession({int? autoCloseAfterDays, DateTime? now}) async {
@@ -66,26 +92,19 @@ class TabPersistenceService {
       // Older builds mirrored this file to shared storage. It contains browsing
       // URLs, so discard the legacy mirror rather than restore it.
       await StoragePersistenceHelper.deleteExternalBackup(_fileName);
-      final content = await StoragePersistenceHelper.readInternalOnly(_fileName);
-      if (content == null || content.isEmpty) return const TabSessionSnapshot();
-
-      final decoded = jsonDecode(content);
       final currentMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
-      List<dynamic> rawTabs = const [];
-      String? activeUrl;
-
-      if (decoded is List<dynamic>) {
-        rawTabs = decoded;
-      } else if (decoded is Map<String, dynamic>) {
-        rawTabs = decoded['tabs'] as List<dynamic>? ?? const [];
-        activeUrl = decoded['activeTabUrl'] as String?;
-      }
-
-      final parsed = rawTabs
-          .whereType<Map<String, dynamic>>()
-          .map((m) => TabPersistenceRecord.fromJson(m, fallbackTimestampMs: currentMs))
-          .where((t) => _isValidUrl(t.url))
-          .toList();
+      final primary = _tryDecode(
+        await StoragePersistenceHelper.readInternalOnly(_fileName),
+        currentMs: currentMs,
+      );
+      final snapshot = primary ??
+          _tryDecode(
+            await StoragePersistenceHelper.readInternalOnly(_backupFileName),
+            currentMs: currentMs,
+          ) ??
+          const TabSessionSnapshot();
+      final parsed = snapshot.tabs;
+      final activeUrl = snapshot.activeTabUrl;
 
       if (autoCloseAfterDays == null || autoCloseAfterDays <= 0) {
         return TabSessionSnapshot(tabs: parsed, activeTabUrl: activeUrl);
@@ -113,17 +132,23 @@ class TabPersistenceService {
     return snapshot.tabs;
   }
 
-  Future<void> saveSession(List<TabPersistenceRecord> tabs, {String? activeTabUrl}) async {
-    try {
-      final valid = tabs.where((t) => _isValidUrl(t.url)).toList();
-      final payload = {
-        'activeTabUrl': activeTabUrl,
-        'tabs': valid.map((t) => t.toJson()).toList(),
-      };
-      await StoragePersistenceHelper.writeData(_fileName, jsonEncode(payload), mirrorToExternal: false);
-    } catch (e) {
-      debugPrint('TabPersistenceService.saveSession error: $e');
-    }
+  Future<void> saveSession(List<TabPersistenceRecord> tabs, {String? activeTabUrl}) {
+    final valid = tabs.where((t) => _isValidUrl(t.url)).toList();
+    final json = jsonEncode({
+      'activeTabUrl': activeTabUrl,
+      'tabs': valid.map((t) => t.toJson()).toList(),
+    });
+    // Serialize every write so overlapping lifecycle/navigation saves can never
+    // race or leave a truncated session file behind.
+    _writeChain = _writeChain.then((_) async {
+      try {
+        await StoragePersistenceHelper.writeInternalOnly(_fileName, json);
+        await StoragePersistenceHelper.writeInternalOnly(_backupFileName, json);
+      } catch (e) {
+        debugPrint('TabPersistenceService.saveSession error: $e');
+      }
+    });
+    return _writeChain;
   }
 
   Future<void> saveTabs(List<TabPersistenceRecord> tabs) => saveSession(tabs);

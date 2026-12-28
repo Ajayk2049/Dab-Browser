@@ -470,8 +470,9 @@ class DownloadEngine(
                 if (sliceRead == 0L) {
                     zeroProgressSlices++
                     if (zeroProgressSlices >= 3 && isYt && offsetProvider() > 0L) throw LinkExpiredException()
-                    try { Thread.sleep(500L * zeroProgressSlices) } catch (_: Exception) {}
-                    if (zeroProgressSlices >= 5) { onZeroProgressLimit(); break }
+                    val waitMs = minOf(1000L * zeroProgressSlices, 6000L)
+                    try { Thread.sleep(waitMs) } catch (_: Exception) {}
+                    if (zeroProgressSlices >= 8) { onZeroProgressLimit(); break }
                 } else {
                     zeroProgressSlices = 0
                 }

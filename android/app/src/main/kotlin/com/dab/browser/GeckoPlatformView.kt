@@ -204,7 +204,10 @@ class GeckoPlatformView(
     }
 
     private fun setContentVisible(visible: Boolean) {
-        val target = if (visible) View.VISIBLE else View.GONE
+        // Use INVISIBLE rather than GONE so Android keeps the SurfaceView alive
+        // across quick visits to Home or tab switches, preventing Gecko compositor
+        // freezes and blank surfaces on return.
+        val target = if (visible) View.VISIBLE else View.INVISIBLE
         if (rootContainer.visibility != target) rootContainer.visibility = target
         if (geckoView.visibility != target) geckoView.visibility = target
         val surface = findSurfaceView(geckoView)
@@ -236,20 +239,28 @@ class GeckoPlatformView(
             prev.applyMediaPreferences()
         }
 
-        // Cover before swapping sessions so neither the previous tab's frame nor
-        // a white flash is visible while the incoming session paints.
-        geckoView.coverUntilFirstPaint(surfaceColorInt)
+        // Only cover when swapping to a different session; returning to the
+        // same already-painted session avoids a stuck solid cover.
+        val swappingSession = geckoView.session !== next.session
+        if (swappingSession) {
+            geckoView.coverUntilFirstPaint(surfaceColorInt)
+        }
         setContentVisible(true)
 
         if (!next.ensureSessionOpen()) {
             detachCurrentSession()
             return
         }
-        if (geckoView.session !== next.session) {
-            if (geckoView.session != null) {
-                geckoView.releaseSession()
-            }
+        if (swappingSession) {
+            // GeckoView.setSession releases the previous session atomically
+            // without creating an unattached gap frame.
             geckoView.setSession(next.session)
+            geckoView.postDelayed({
+                if (attachedSession === next && isAppForeground && next.session.isOpen) {
+                    geckoView.invalidate()
+                    geckoView.requestLayout()
+                }
+            }, 220L)
         }
 
         attachedTabId = tabId
@@ -257,6 +268,7 @@ class GeckoPlatformView(
         next.onAttachedToHost(this, geckoContext.findActivity())
         attachBackgroundSurfaceGuard()
 
+        surfaceDestroyedSinceResume = false
         isContentFullScreen = next.isContentFullScreen
         finishPullToRefresh()
         applyDynamicToolbarMetrics(force = true)

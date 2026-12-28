@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -56,7 +57,14 @@ object PlaylistDownloadHelper {
         isCanceled: AtomicBoolean,
         onProgress: () -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
-        val (primaryTrack, audioTrack, isAudioOnly) = resolveTracks(task, extraHeaders)
+        val mergedHeaders = LinkedHashMap<String, String>(extraHeaders)
+        if (mergedHeaders.keys.none { it.equals("Origin", ignoreCase = true) } && !task.referer.isNullOrBlank()) {
+            try {
+                val u = java.net.URL(task.referer)
+                mergedHeaders["Origin"] = "${u.protocol}://${u.host}"
+            } catch (_: Exception) {}
+        }
+        val (primaryTrack, audioTrack, isAudioOnly) = resolveTracks(task, mergedHeaders)
         val destBefore = File(task.destinationPath)
         val curName = destBefore.name
         if (curName.endsWith(".m3u8", true) || curName.endsWith(".mpd", true)) {
@@ -71,6 +79,8 @@ object PlaylistDownloadHelper {
         val keyCache = ConcurrentHashMap<String, ByteArray>()
         val completedSegs = AtomicInteger(0)
         val totalBytesDown = AtomicLong(0L)
+        val fatalError = AtomicReference<Throwable?>(null)
+        val abortFlag = AtomicBoolean(false)
         val totalSegCount = (primaryTrack.segments.size + (audioTrack?.segments?.size ?: 0)).coerceAtLeast(1)
 
         task.status = DownloadStatus.DOWNLOADING
@@ -86,7 +96,7 @@ object PlaylistDownloadHelper {
                 if (!track.initUrl.isNullOrBlank()) {
                     val initFile = File(dir, "init.bin")
                     if (!initFile.exists() || initFile.length() == 0L) {
-                        fetchSegmentToFile(track.initUrl, track.initStart, track.initEnd, null, null, null, task.referer, extraHeaders, initFile, keyCache)
+                        fetchSegmentToFile(track.initUrl, track.initStart, track.initEnd, null, null, null, task.referer, mergedHeaders, initFile, keyCache)
                     }
                 }
                 for ((idx, seg) in track.segments.withIndex()) {
@@ -98,17 +108,23 @@ object PlaylistDownloadHelper {
                     }
                     jobs.add(launch {
                         sem.withPermit {
-                            if (isPaused.get() || isCanceled.get()) return@withPermit
-                            val written = downloadSegmentWithRetry(seg, task.referer, extraHeaders, out, keyCache, isPaused, isCanceled)
-                            if (isPaused.get() || isCanceled.get()) return@withPermit
-                            totalBytesDown.addAndGet(written)
-                            val done = completedSegs.incrementAndGet().coerceAtLeast(1)
-                            val bytesNow = totalBytesDown.get()
-                            task.downloadedBytes = bytesNow
-                            val est = (bytesNow.toDouble() / done.toDouble() * totalSegCount).toLong()
-                            if (est > task.totalBytes) task.totalBytes = est.coerceAtLeast(bytesNow)
-                            if (done == totalSegCount) task.totalBytes = bytesNow
-                            onProgress()
+                            if (isPaused.get() || isCanceled.get() || abortFlag.get()) return@withPermit
+                            try {
+                                val written = downloadSegmentWithRetry(seg, task.referer, mergedHeaders, out, keyCache, isPaused, isCanceled)
+                                if (isPaused.get() || isCanceled.get() || abortFlag.get()) return@withPermit
+                                totalBytesDown.addAndGet(written)
+                                val done = completedSegs.incrementAndGet().coerceAtLeast(1)
+                                val bytesNow = totalBytesDown.get()
+                                task.downloadedBytes = bytesNow
+                                val est = (bytesNow.toDouble() / done.toDouble() * totalSegCount).toLong()
+                                if (est > task.totalBytes) task.totalBytes = est.coerceAtLeast(bytesNow)
+                                if (done >= totalSegCount) task.totalBytes = bytesNow
+                                onProgress()
+                            } catch (t: Throwable) {
+                                if (!isPaused.get() && !isCanceled.get() && fatalError.compareAndSet(null, t)) {
+                                    abortFlag.set(true)
+                                }
+                            }
                         }
                     })
                 }
@@ -120,6 +136,9 @@ object PlaylistDownloadHelper {
         }
 
         if (isPaused.get() || isCanceled.get()) return@withContext false
+        fatalError.get()?.let { err ->
+            throw Exception("HLS segment failed: ${err.message ?: err.javaClass.simpleName}", err)
+        }
 
         val track0File = File(segRoot, "track0.part")
         assembleTrack(vDir, primaryTrack, track0File)
@@ -176,11 +195,20 @@ object PlaylistDownloadHelper {
         var companionAudioUrl = task.audioUrl
         if (PlaylistParser.isHlsMaster(text)) {
             val variants = PlaylistParser.parseHlsMaster(text, finalUrl)
-            val best = variants.firstOrNull { it.type == "video" } ?: variants.firstOrNull()
+            val best = variants
+                .filter { it.type == "video" }
+                .maxByOrNull { it.height * 1_000_000L + it.bandwidth }
+                ?: variants.firstOrNull()
                 ?: throw Exception("No variants found in HLS master playlist")
             if (companionAudioUrl.isNullOrBlank()) companionAudioUrl = best.audioUrl
             val fetched = fetchText(best.url, task.referer, extraHeaders)
             mediaText = fetched.first; mediaBase = fetched.second
+        }
+
+        val isVod = mediaText.contains("#EXT-X-ENDLIST", ignoreCase = true) ||
+            mediaText.contains("#EXT-X-PLAYLIST-TYPE:VOD", ignoreCase = true)
+        if (!isVod) {
+            throw Exception("Live HLS streams cannot be downloaded as a file.")
         }
 
         val primary = PlaylistParser.parseHlsMedia(mediaText, mediaBase)

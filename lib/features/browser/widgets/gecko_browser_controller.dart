@@ -47,6 +47,15 @@ class GeckoBrowserHostBridge {
     } catch (_) {}
   }
 
+  static Future<String?> getPlayingTabId() async {
+    try {
+      final res = await _sessionsChannel.invokeMethod<String>('getPlayingTabId');
+      return (res != null && res.isNotEmpty) ? res : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> attachTab(String? tabId) async {
     if (tabId == null || tabId.isEmpty) {
       await detachTab();

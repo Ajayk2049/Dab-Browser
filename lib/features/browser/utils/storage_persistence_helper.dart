@@ -59,12 +59,21 @@ class StoragePersistenceHelper {
   static Future<void> writeInternalOnly(String fileName, String content) async {
     try {
       final internal = await getInternalFile(fileName);
-      final tmp = File('${internal.path}.tmp');
-      await tmp.writeAsString(content);
-      if (await internal.exists()) await internal.delete();
-      await tmp.rename(internal.path);
+      await _atomicWrite(internal, content);
     } catch (e) {
       debugPrint('StoragePersistenceHelper.writeInternalOnly error for $fileName: $e');
+    }
+  }
+
+  static Future<void> _atomicWrite(File target, String content) async {
+    final stamp = '${DateTime.now().microsecondsSinceEpoch}';
+    final tmp = File('${target.path}.$stamp.tmp');
+    await tmp.writeAsString(content, flush: true);
+    try {
+      await tmp.rename(target.path);
+    } catch (_) {
+      if (await target.exists()) await target.delete();
+      await tmp.rename(target.path);
     }
   }
 
@@ -97,22 +106,17 @@ class StoragePersistenceHelper {
   /// Writes data atomically to internal storage and mirrors to external backup file.
   static Future<void> writeData(String fileName, String content, {bool mirrorToExternal = true}) async {
     try {
-      // 1. Write atomically to internal storage via tmp file
+      // 1. Write atomically to internal storage via a unique tmp file so
+      // concurrent saves can never truncate each other's temp file.
       final internal = await getInternalFile(fileName);
-      final tmp = File('${internal.path}.tmp');
-      await tmp.writeAsString(content);
-      if (await internal.exists()) await internal.delete();
-      await tmp.rename(internal.path);
+      await _atomicWrite(internal, content);
 
       // 2. Mirror to external backup storage if available (best-effort)
       if (mirrorToExternal) {
         try {
           final external = await getExternalBackupFile(fileName);
           if (external != null) {
-            final extTmp = File('${external.path}.tmp');
-            await extTmp.writeAsString(content);
-            if (await external.exists()) await external.delete();
-            await extTmp.rename(external.path);
+            await _atomicWrite(external, content);
           }
         } catch (_) {}
       }

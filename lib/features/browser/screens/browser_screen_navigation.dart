@@ -177,12 +177,13 @@ mixin _BrowserNavigationMixin
   }
 
   void _swipeSwitchTab(int delta) {
-    final pool = _activeTabs;
-    if (pool.length <= 1) return;
-    final idx = pool.indexWhere((t) => t.id == _activeTabId);
+    final webTabs = _activeTabs.where((t) => !t.isHome).toList();
+    if (webTabs.length <= 1) return;
+    final idx = webTabs.indexWhere((t) => t.id == _activeTabId);
     if (idx < 0) return;
-    final nextIdx = (idx + delta + pool.length) % pool.length;
-    _selectTab(pool[nextIdx].id);
+    final nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= webTabs.length) return;
+    _selectTab(webTabs[nextIdx].id);
   }
 
   void _toggleQuickDarkMode() {

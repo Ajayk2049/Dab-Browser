@@ -26,11 +26,33 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
     private var hostViewRef: WeakReference<GeckoPlatformView>? = null
 
     fun init(context: Context, binaryMessenger: BinaryMessenger) {
+        // If a brand-new Flutter engine attaches while the process stayed alive
+        // (for example because DownloadService was running after task removal),
+        // dispose orphaned sessions from the dead engine so they cannot ghost or leak RAM.
+        if (messenger != null && messenger !== binaryMessenger) {
+            disposeAllSessions()
+        }
         appContext = context.applicationContext
         messenger = binaryMessenger
         controlChannel?.setMethodCallHandler(null)
         controlChannel = MethodChannel(binaryMessenger, "com.dab/gecko_sessions").apply {
             setMethodCallHandler(this@GeckoSessionManager)
+        }
+    }
+
+    fun disposeAllSessions() {
+        val host = hostViewRef?.get()
+        if (host != null) {
+            try {
+                host.detachCurrentSession()
+            } catch (_: Throwable) {}
+        }
+        val stale = sessions.values.toList()
+        sessions.clear()
+        for (s in stale) {
+            try {
+                s.dispose()
+            } catch (_: Throwable) {}
         }
     }
 
@@ -146,10 +168,17 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
     fun closeSession(tabId: String) {
         val session = sessions.remove(tabId) ?: return
         val host = hostViewRef?.get()
-        if (host != null && host.attachedTabId == tabId) {
-            host.detachCurrentSession()
+        val wasAttached = host != null && host.attachedTabId == tabId
+        if (wasAttached) {
+            host?.detachCurrentSession()
         }
-        session.dispose()
+        // Defer native session disposal by one main-looper turn so Gecko finishes
+        // releasing any active compositor/media work cleanly without freezing sibling tabs.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try {
+                session.dispose()
+            } catch (_: Throwable) {}
+        }
     }
 
     fun closeAllPrivateSessions() {
@@ -201,6 +230,9 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
             "closeAllPrivateSessions" -> {
                 closeAllPrivateSessions()
                 result.success(true)
+            }
+            "getPlayingTabId" -> {
+                result.success(BrowserMediaCoordinator.activePlayingTabId())
             }
             else -> result.notImplemented()
         }

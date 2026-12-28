@@ -111,6 +111,14 @@ class TabItemTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (tab.isPlayingMedia) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    PhosphorIcons.speakerHigh,
+                    size: 16,
+                    color: tCol,
+                  ),
+                ],
                 const SizedBox(width: 10),
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,

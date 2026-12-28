@@ -60,7 +60,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         // Never restore external schemes or transient engine documents.
         if (!UrlHelper.isDisplayableWebUrl(rec.url)) continue;
         final tab = BrowserTabSession(
-          id: 'tab-${_tabSequence++}',
+          id: _nextTabId(),
           controller: GeckoBrowserController(),
           url: rec.url,
           lastAccessedAtMs: rec.lastAccessedAtMs,
@@ -97,6 +97,11 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       }
       _activeTab.isLoaded = true;
       _sessionRestored = true;
+      debugPrint(
+        '[Tabs] restored ${restoredTabs.length}/${snapshot.tabs.length} '
+        '(startupMode=${HomepageSettingsService.instance.settings.startupMode.name}, '
+        'autoCloseDays=$autoCloseDays)',
+      );
     });
     final pendingAction = _pendingShortcutAction;
     if (pendingAction != null) {
@@ -112,6 +117,11 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     }
     final oldTab = _activeTab;
     _lastCheckedVideoId = null;
+    if (id == _lastTabIdBeforeNewTab) {
+      _lastTabIdBeforeNewTab = null;
+    } else if (id != oldTab.id) {
+      _lastTabIdBeforeNewTab = null;
+    }
     setState(() {
       if (isPrivate != null) _updatePrivateMode(isPrivate);
       _activeTabId = id;
@@ -138,12 +148,15 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     }
     final oldTab = _activeTab;
     _lastCheckedVideoId = null;
+    final priv = isPrivate ?? _isPrivateMode;
+    _lastTabIdBeforeNewTab = (!oldTab.isHome && oldTab.isPrivate == priv)
+        ? oldTab.id
+        : null;
     setState(() {
-      final priv = isPrivate ?? _isPrivateMode;
       _updatePrivateMode(priv);
       final pool = priv ? _privateTabs : _normalTabs;
       final existingHome = pool.cast<BrowserTabSession?>().firstWhere((t) => t?.isHome ?? false, orElse: () => null);
-      _activeTabId = (existingHome ?? _createTab(_homeUrl, priv)).id;
+      _activeTabId = (existingHome ?? _createTab(_homeUrl, priv, null, oldTab.id)).id;
       _urlController.text = '';
       _detectedMedia.clear();
     });
@@ -166,10 +179,11 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     }
     final oldTab = _activeTab;
     _lastCheckedVideoId = null;
+    _lastTabIdBeforeNewTab = null;
     final priv = isPrivate ?? _isPrivateMode;
     setState(() {
       _updatePrivateMode(priv);
-      final tab = _createTab(url, priv, isDesktopMode)..isLoaded = true;
+      final tab = _createTab(url, priv, isDesktopMode, oldTab.id)..isLoaded = true;
       _activeTabId = tab.id;
       _urlController.text = url;
       _detectedMedia.clear();
@@ -304,6 +318,14 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
 
   Future<void> _openTabsSheet() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    final playingTabId = await GeckoBrowserHostBridge.getPlayingTabId();
+    if (!mounted) return;
+    for (final t in _normalTabs) {
+      t.isPlayingMedia = t.id == playingTabId;
+    }
+    for (final t in _privateTabs) {
+      t.isPlayingMedia = t.id == playingTabId;
+    }
     _isTabsSheetOpen = true;
     try {
       await BrowserShortcutHelper.openTabsSheet(

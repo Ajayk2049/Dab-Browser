@@ -24,6 +24,7 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
   bool _isPrivateMode = false, _isFindInPageVisible = false, _isFullScreen = false, _isAppFullScreen = false;
   bool _isChromeVisible = true, _isAddressBarFocused = false, _isTabsSheetOpen = false;
   bool _sessionRestored = false;
+  String? _lastTabIdBeforeNewTab;
   String? _pendingShortcutAction;
   final ValueNotifier<bool> _menuOpenNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<bool> _menuCardMountedNotifier = ValueNotifier<bool>(false);
@@ -36,6 +37,8 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
   String? _detectingVideoId;
   bool _isDetectingMedia = false;
   int _tabSequence = 0, _findCurrent = 0, _findTotal = 0;
+  final String _tabIdEpoch = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+  String _nextTabId() => 'tab-$_tabIdEpoch-${_tabSequence++}';
   String _findQuery = '';
   double? _fullscreenAspect;
   String? _fullscreenOrientation;
@@ -71,20 +74,25 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
     return logicalSize.shortestSide >= 600;
   }
 
-  BrowserTabSession _createTab([String url = _homeUrl, bool isPrivate = false, bool? isDesktopMode]) {
+  BrowserTabSession _createTab([String url = _homeUrl, bool isPrivate = false, bool? isDesktopMode, String? insertAfterId]) {
     final desktop = isDesktopMode ?? _isTabletViewport();
-    final tab = BrowserTabSession(id: 'tab-${_tabSequence++}', controller: GeckoBrowserController(), url: url, isPrivate: isPrivate)
+    final tab = BrowserTabSession(id: _nextTabId(), controller: GeckoBrowserController(), url: url, isPrivate: isPrivate)
       ..isDesktopMode = desktop;
-    if (isPrivate) {
-      _privateTabs.add(tab);
-      _notifyPrivateCount();
+    final pool = isPrivate ? _privateTabs : _normalTabs;
+    final afterIdx = insertAfterId == null ? -1 : pool.indexWhere((t) => t.id == insertAfterId);
+    if (afterIdx >= 0 && afterIdx < pool.length - 1) {
+      pool.insert(afterIdx + 1, tab);
     } else {
-      _normalTabs.add(tab);
+      pool.add(tab);
+    }
+    if (isPrivate) {
+      _notifyPrivateCount();
     }
     return tab;
   }
 
   void _persistTabs() {
+    if (!_sessionRestored) return;
     _persistTabsTimer?.cancel();
     TabPersistenceService.instance.saveSession(
       [

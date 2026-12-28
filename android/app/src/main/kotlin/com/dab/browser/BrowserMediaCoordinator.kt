@@ -76,6 +76,12 @@ object BrowserMediaCoordinator {
         }
     }
 
+    fun activePlayingTabId(): String? {
+        if (!isPlaying) return null
+        val target = activeGeckoSession ?: return null
+        return GeckoSessionManager.allSessions().firstOrNull { it.session === target }?.tabId
+    }
+
     fun setAppForeground(context: Context, foreground: Boolean) {
         appContext = context.applicationContext
         if (isAppForeground == foreground) return

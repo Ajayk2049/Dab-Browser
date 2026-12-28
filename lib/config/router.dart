@@ -8,6 +8,11 @@ import '../features/onboarding/screens/onboarding_screen.dart';
 import '../features/onboarding/services/onboarding_service.dart';
 import '../features/settings/settings.dart';
 
+Widget _safeSubRoute(BuildContext context, Widget child) => ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: SafeArea(top: false, bottom: true, child: child),
+    );
+
 /// App router configuration adhering to rules.md §29.5 and §32.3.
 final appRouter = GoRouter(
   initialLocation:
@@ -45,111 +50,106 @@ final appRouter = GoRouter(
       name: 'browser',
       builder: (context, state) => const BrowserScreen(),
     ),
-    ShellRoute(
-      builder: (context, state, child) => ColoredBox(
-        color: Theme.of(context).colorScheme.surface,
-        child: SafeArea(top: false, bottom: true, child: child),
-      ),
-      routes: [
     GoRoute(
       path: '/bookmarks',
       name: 'bookmarks',
-      builder: (context, state) => const BookmarksScreen(),
+      builder: (context, state) => _safeSubRoute(context, const BookmarksScreen()),
     ),
     GoRoute(
       path: '/history',
       name: 'history',
-      builder: (context, state) => const HistoryScreen(),
+      builder: (context, state) => _safeSubRoute(context, const HistoryScreen()),
     ),
     GoRoute(
       path: '/downloads',
       name: 'downloads',
-      builder: (context, state) => const DownloadsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const DownloadsScreen()),
     ),
     GoRoute(
       path: '/settings',
       name: 'settings',
-      builder: (context, state) => const SettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const SettingsScreen()),
     ),
     GoRoute(
       path: '/settings/homepage',
       name: 'homepage_settings',
-      builder: (context, state) => const HomepageSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const HomepageSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/homepage/startup',
       name: 'startup_settings',
-      builder: (context, state) => const StartupSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const StartupSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/tabs',
       name: 'tabs_settings',
-      builder: (context, state) => const TabsSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const TabsSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/search-engine',
       name: 'search_engine_settings',
-      builder: (context, state) => const SearchEngineSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const SearchEngineSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/search-engine/manage',
       name: 'manage_search_engines',
-      builder: (context, state) => const ManageSearchEnginesScreen(),
+      builder: (context, state) => _safeSubRoute(context, const ManageSearchEnginesScreen()),
     ),
     GoRoute(
       path: '/settings/app-links',
       name: 'app_links_settings',
-      builder: (context, state) => const AppLinksSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const AppLinksSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/media-playback',
       name: 'media_playback_settings',
-      builder: (context, state) => const MediaPlaybackSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const MediaPlaybackSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/downloads',
       name: 'downloads_settings',
-      builder: (context, state) => const DownloadsSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const DownloadsSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/dns',
       name: 'dns_settings',
-      builder: (context, state) => const DnsSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const DnsSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/extensions',
       name: 'extensions_settings',
-      builder: (context, state) => const ExtensionsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const ExtensionsScreen()),
     ),
     GoRoute(
       path: '/settings/theme',
       name: 'theme_settings',
-      builder: (context, state) => const ThemeSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const ThemeSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/text-size',
       name: 'text_size_settings',
-      builder: (context, state) => const TextSizeSettingsScreen(),
+      builder: (context, state) => _safeSubRoute(context, const TextSizeSettingsScreen()),
     ),
     GoRoute(
       path: '/settings/clear-data',
       name: 'clear_data_settings',
-      builder: (context, state) => const ClearBrowsingDataScreen(),
+      builder: (context, state) => _safeSubRoute(context, const ClearBrowsingDataScreen()),
     ),
     GoRoute(
       path: '/settings/backup',
       name: 'backup_restore_settings',
-      builder: (context, state) => const BackupRestoreScreen(),
+      builder: (context, state) => _safeSubRoute(context, const BackupRestoreScreen()),
     ),
     GoRoute(
       path: '/settings/update',
       name: 'app_update',
-      builder: (context, state) => AppUpdateScreen(
-        initialInfo:
-            state.extra is AppVersionInfo ? state.extra as AppVersionInfo : null,
+      builder: (context, state) => _safeSubRoute(
+        context,
+        AppUpdateScreen(
+          initialInfo:
+              state.extra is AppVersionInfo ? state.extra as AppVersionInfo : null,
+        ),
       ),
-    ),
-      ],
     ),
   ],
 );

@@ -22,6 +22,16 @@ class DownloadService : Service() {
         const val CHANNEL_ID = "downloads_channel"; const val NOTIFICATION_ID = 1001
         const val UPDATE_NOTIFICATION_ID = 1002
         const val ACTION_ENSURE_FOREGROUND = "com.dab.browser.ENSURE_FOREGROUND"
+        const val ACTION_PAUSE_ALL = "com.dab.browser.DL_PAUSE_ALL"
+        const val ACTION_RESUME_ALL = "com.dab.browser.DL_RESUME_ALL"
+        const val ACTION_CANCEL_ALL = "com.dab.browser.DL_CANCEL_ALL"
+
+        fun ensureServiceStarted(context: Context) {
+            try {
+                val i = Intent(context, DownloadService::class.java).apply { action = ACTION_ENSURE_FOREGROUND }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i) else context.startService(i)
+            } catch (_: Exception) {}
+        }
         val allTasks = ConcurrentHashMap<String, DownloadTask>(); val activeEngines = ConcurrentHashMap<String, DownloadEngine>()
         val activeTorrentEngines = ConcurrentHashMap<String, TorrentEngine>(); val taskQueue = ConcurrentLinkedQueue<String>()
         val activeDirectStreamTasks = ConcurrentHashMap.newKeySet<String>()
@@ -105,10 +115,59 @@ class DownloadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_ENSURE_FOREGROUND) {
-            ensureForegroundStarted()
+        when (intent?.action) {
+            ACTION_ENSURE_FOREGROUND -> ensureForegroundStarted()
+            ACTION_PAUSE_ALL -> {
+                pauseAll()
+                val active = allTasks.values.firstOrNull { it.status == DownloadStatus.PAUSED }
+                if (active != null) {
+                    notificationManager.notify(NOTIFICATION_ID, buildNotification(File(active.destinationPath).name, "Paused • Tap to open", 100, (active.progress * 100).toInt(), ongoing = false, paused = true))
+                }
+                releaseWakeLock()
+                stopForeground(STOP_FOREGROUND_DETACH)
+                isForegroundActive = false
+            }
+            ACTION_RESUME_ALL -> {
+                ensureForegroundStarted()
+                resumeAll()
+            }
+            ACTION_CANCEL_ALL -> {
+                pauseAll()
+                taskQueue.clear()
+                activeEngines.keys.toList().forEach { cancelDownload(it) }
+                activeTorrentEngines.keys.toList().forEach { cancelDownload(it) }
+                notificationManager.cancel(NOTIFICATION_ID)
+                releaseWakeLock()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                isForegroundActive = false
+                stopSelf()
+            }
         }
-        return START_NOT_STICKY
+        return if (hasActiveWork()) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun hasActiveWork(): Boolean =
+        activeEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
+            activeTorrentEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
+            activeDirectStreamTasks.isNotEmpty() ||
+            taskQueue.isNotEmpty()
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Always clear the incognito notification if the user swipes Dab from Recents.
+        notificationManager.cancel(MainActivity.PRIVATE_NOTIFICATION_ID_PUBLIC)
+        if (hasActiveWork()) {
+            // Keep running in the foreground just like 1DM+ until all downloads finish.
+            ensureForegroundStarted()
+        } else {
+            releaseWakeLock()
+            notificationManager.cancel(NOTIFICATION_ID)
+            if (isForegroundActive) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                isForegroundActive = false
+            }
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     // Android 15/16 dataSync Foreground Service Timeout Handler
@@ -186,7 +245,9 @@ class DownloadService : Service() {
     }
 
     private fun launchEngine(task: DownloadTask, forceRestart: Boolean = false) {
-        taskQueue.remove(task.id); ensureForegroundStarted()
+        taskQueue.remove(task.id)
+        ensureServiceStarted(applicationContext)
+        ensureForegroundStarted()
         if (task.isTorrent) {
             val tEngine = activeTorrentEngines.getOrPut(task.id) {
                 TorrentEngine(applicationContext, task) { updated ->
@@ -440,10 +501,8 @@ class DownloadService : Service() {
     @Volatile private var foregroundNotificationId = NOTIFICATION_ID
 
     private fun checkAutoStop() {
-        val hasActive = activeEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
-            activeTorrentEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
-            activeDirectStreamTasks.isNotEmpty()
-        if (!hasActive && taskQueue.isEmpty() && !isUpdateNotificationActive && isForegroundActive) {
+        val hasActive = hasActiveWork()
+        if (!hasActive && !isUpdateNotificationActive && isForegroundActive) {
             releaseWakeLock()
             val stopMode = if (foregroundNotificationId == UPDATE_NOTIFICATION_ID) {
                 STOP_FOREGROUND_DETACH
@@ -454,6 +513,7 @@ class DownloadService : Service() {
             notificationManager.cancel(NOTIFICATION_ID)
             isForegroundActive = false
             foregroundNotificationId = NOTIFICATION_ID
+            stopSelf()
         }
     }
 
@@ -560,15 +620,69 @@ class DownloadService : Service() {
             if (!isForegroundActive) ensureForegroundStarted()
             val pct = (task.progress * 100).toInt()
             val mb = String.format(Locale.US, "%.2f", task.speedBytesPerSec / 1048576.0)
+            val isActive = task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.CONNECTING
             val statusText = if (task.status == DownloadStatus.DOWNLOADING) "$pct% • $mb MB/s" else task.status.name
-            notificationManager.notify(NOTIFICATION_ID, buildNotification(File(task.destinationPath).name, statusText, 100, pct))
+            val paused = task.status == DownloadStatus.PAUSED
+            notificationManager.notify(
+                NOTIFICATION_ID,
+                buildNotification(File(task.destinationPath).name, statusText, 100, pct, ongoing = isActive, paused = paused),
+            )
         } catch (_: Exception) {}
     }
 
-    private fun buildNotification(title: String, text: String, max: Int, progress: Int): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title).setContentText(text).setSmallIcon(applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_save)
-            .setOngoing(max > 0 && progress < max).setProgress(max, progress, max == 0).setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_LOW).build()
+    private fun buildNotification(
+        title: String,
+        text: String,
+        max: Int,
+        progress: Int,
+        ongoing: Boolean = max > 0 && progress < max,
+        paused: Boolean = false,
+    ): Notification {
+        val openPi = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_save)
+            .setContentIntent(openPi)
+            .setOngoing(ongoing)
+            .setProgress(max, progress, ongoing && max == 0)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (ongoing) {
+            val pausePi = PendingIntent.getService(
+                this,
+                1101,
+                Intent(this, DownloadService::class.java).apply { action = ACTION_PAUSE_ALL },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Pause", pausePi)
+        } else if (paused) {
+            val resumePi = PendingIntent.getService(
+                this,
+                1102,
+                Intent(this, DownloadService::class.java).apply { action = ACTION_RESUME_ALL },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Resume", resumePi)
+        }
+        if (ongoing || paused) {
+            val cancelPi = PendingIntent.getService(
+                this,
+                1103,
+                Intent(this, DownloadService::class.java).apply { action = ACTION_CANCEL_ALL },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Cancel", cancelPi)
+        }
+        return builder.build()
+    }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notificationManager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "File Downloads", NotificationManager.IMPORTANCE_LOW))

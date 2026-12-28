@@ -53,7 +53,14 @@ mixin _BrowserViewMixin on
     final allTabs = [..._normalTabs, ..._privateTabs];
     final rawIndex = allTabs.indexWhere((t) => t.id == _activeTabId);
     final activeIndex = rawIndex < 0 ? 0 : rawIndex;
-    final baseCanHandleBack = _isFullScreen || _isAppFullScreen || _activeTab.canGoBack || !_activeTab.isHome;
+    final canReturnFromNewTab = _activeTab.isHome &&
+        _lastTabIdBeforeNewTab != null &&
+        _activeTabs.any((t) => t.id == _lastTabIdBeforeNewTab);
+    final baseCanHandleBack = _isFullScreen ||
+        _isAppFullScreen ||
+        _activeTab.canGoBack ||
+        !_activeTab.isHome ||
+        canReturnFromNewTab;
     final isCurrentBookmarked = BookmarksService.instance.isBookmarked(_activeTab.url);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     // The Gecko surface must never resize with the IME (surface resizes are
@@ -402,6 +409,12 @@ mixin _BrowserViewMixin on
               _activeTab.controller.goBack();
             } else if (!_activeTab.isHome) {
               _loadHome();
+            } else if (_lastTabIdBeforeNewTab != null) {
+              final targetId = _lastTabIdBeforeNewTab!;
+              _lastTabIdBeforeNewTab = null;
+              if (_activeTabs.any((t) => t.id == targetId)) {
+                _selectTab(targetId);
+              }
             }
           }
         },
