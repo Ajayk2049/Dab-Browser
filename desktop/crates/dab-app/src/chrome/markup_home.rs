@@ -1,30 +1,27 @@
 pub const MARKUP_HOME: &str = r##"
   <main class="home" id="homeView">
     <div class="home-inner explore-home" id="exploreHome">
-      <div class="home-hero">
-        <div class="home-hero-copy">
-          <div class="hero-kicker">
-            <img src="__DAB_LOGO__" alt="" draggable="false">
-            <span>Dab Browser</span>
-            <span class="hero-kicker-sep">/</span>
-            <span>Desktop</span>
-          </div>
-          <h1>Explore &amp; Discover</h1>
-          <p>Search the web, jump to a shortcut, or pick up where you left off.</p>
-        </div>
-        <div class="home-ledger">
-          <button class="ledger-cell" title="Open bookmarks" onclick="openLibrary('bookmarks')">
-            <span class="ledger-num" id="homeBookmarkCount">0</span>
-            <span class="ledger-label">Bookmarks</span>
+      <div class="home-search-wrap">
+        <form class="home-search" onsubmit="return submitHomeSearch(event)">
+          <button type="button" class="engine-trigger home" id="homeEngineBtn" title="Search engine" aria-haspopup="menu" onclick="toggleEnginePicker('home', event)">
+            <span class="engine-icon"><span class="engine-mark">D</span></span>
           </button>
-          <button class="ledger-cell" title="Open history" onclick="openLibrary('history')">
-            <span class="ledger-num" id="homeHistoryCount">0</span>
-            <span class="ledger-label">History</span>
+          <span class="engine-sep" aria-hidden="true"></span>
+          <input
+            id="homeSearchInput"
+            type="text"
+            placeholder="Search the internet"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Search the internet"
+          >
+          <button class="home-search-go" type="submit" title="Search" aria-label="Search">
+            <span class="ph" data-ph="arrow-right" data-ph-size="18"></span>
           </button>
-        </div>
+        </form>
       </div>
 
-      <section class="home-block" id="homeShortcutsSection">
+      <section class="home-block home-shortcuts" id="homeShortcutsSection">
         <div class="section-head">
           <div class="section-title">
             <h2>Shortcuts</h2>

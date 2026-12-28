@@ -6,9 +6,12 @@ mod download_probe;
 mod filter_update;
 mod ipc;
 mod n_solver;
+mod page_context_menu;
 mod po_token;
+mod site_controls;
 mod state;
 mod webview_ops;
+mod webview_tab_events;
 
 use chrome::build_chrome_html;
 use dab_adblock::AdBlockEngine;
@@ -97,6 +100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let settings: BrowserSettings = store.load_settings().unwrap_or_default();
     let adblock = AdBlockEngine::new(settings.adblock_enabled);
+    adblock.set_allowlist(settings.adblock_allowlist.iter().cloned());
     filter_update::preload_cached_engine(&adblock);
     let downloader = DownloadManager::new_default();
     let torrents = TorrentManager::new_default();
@@ -168,6 +172,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     app_state.push_state(&chrome);
                 }
                 app_state.sync_layout(&window, &chrome);
+            }
+            Event::WindowEvent {
+                event: WindowEvent::DroppedFile(path),
+                ..
+            } => {
+                if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                    let ext = ext.to_ascii_lowercase();
+                    if matches!(
+                        ext.as_str(),
+                        "html" | "htm" | "pdf" | "svg" | "png" | "jpg" | "jpeg" | "webp" | "txt"
+                    ) {
+                        if let Ok(file_url) = url::Url::from_file_path(&path) {
+                            ipc::handle_app_event(
+                                &mut app_state,
+                                &window,
+                                &chrome,
+                                AppEvent::OpenNewTab {
+                                    url: file_url.to_string(),
+                                },
+                                &proxy,
+                            );
+                        }
+                    }
+                }
             }
             Event::WindowEvent {
                 event: WindowEvent::ThemeChanged(theme),

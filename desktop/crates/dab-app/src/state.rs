@@ -22,7 +22,12 @@ pub enum AppEvent {
     AdblockDecision { id: u64, blocked: bool },
     TabNavigation { tab_id: String, url: String },
     TabTitle { tab_id: String, title: String },
+    TabLoading { tab_id: String, loading: bool },
+    TabAudio { tab_id: String, playing: bool },
+    TabMuted { tab_id: String, muted: bool },
+    PermissionRequested { id: u64, host: String, kind: String },
     OpenNewTab { url: String },
+    OpenNewPrivateTab { url: String },
     YtFetched { payload: String },
     ExternalLink { url: String },
     PageDownload { url: String },
@@ -47,6 +52,10 @@ pub struct Tab {
     pub url: String,
     pub is_private: bool,
     pub is_home: bool,
+    pub is_loading: bool,
+    pub is_playing_audio: bool,
+    pub is_muted: bool,
+    pub is_pinned: bool,
     pub last_active_at: i64,
     pub webview: Option<WebView>,
 }
@@ -59,6 +68,10 @@ impl Tab {
             url: "dab://home".to_string(),
             is_private,
             is_home: true,
+            is_loading: false,
+            is_playing_audio: false,
+            is_muted: false,
+            is_pinned: false,
             last_active_at: now_unix(),
             webview: None,
         }
@@ -75,6 +88,10 @@ impl Tab {
             url,
             is_private,
             is_home: false,
+            is_loading: true,
+            is_playing_audio: false,
+            is_muted: false,
+            is_pinned: false,
             last_active_at: now_unix(),
             webview: None,
         }
@@ -88,6 +105,10 @@ struct UiTab {
     url: String,
     is_private: bool,
     is_home: bool,
+    is_loading: bool,
+    is_playing_audio: bool,
+    is_muted: bool,
+    is_pinned: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -108,6 +129,7 @@ struct UiState {
     active_downloads: usize,
     active_torrents: usize,
     adblock_enabled: bool,
+    active_site_adblock_allowed: bool,
     blocked_count: u64,
     adblock_rules: u64,
     quick_links: Vec<QuickLink>,
@@ -117,6 +139,9 @@ struct UiState {
     torrent_dir: String,
     maximized: bool,
     fullscreen: bool,
+    zoom_percent: u16,
+    bookmarks_bar_enabled: bool,
+    toolbar_height: f64,
     app_version: &'static str,
     settings: BrowserSettings,
 }
@@ -129,6 +154,7 @@ pub struct AppState {
     pub adblock: AdBlockEngine,
     pub tabs: Vec<Tab>,
     pub active_tab_id: String,
+    pub closed_tabs: Vec<(String, String)>,
     pub overlay_open: bool,
     pub detected_browsers: Vec<DetectedBrowser>,
     pub system_theme_dark: bool,
@@ -159,6 +185,7 @@ impl AppState {
             adblock,
             tabs: vec![first],
             active_tab_id,
+            closed_tabs: Vec::new(),
             overlay_open: false,
             detected_browsers: Vec::new(),
             system_theme_dark,
@@ -167,6 +194,14 @@ impl AppState {
             initial_url: None,
             n_solver: crate::n_solver::NSolverHost::new(),
             po_token: crate::po_token::PoTokenHost::new(),
+        }
+    }
+
+    pub fn toolbar_height(&self) -> f64 {
+        if self.settings.bookmarks_bar_enabled {
+            TOOLBAR_HEIGHT_PX + 30.0
+        } else {
+            TOOLBAR_HEIGHT_PX
         }
     }
 
@@ -244,6 +279,10 @@ impl AppState {
                     url: t.url.clone(),
                     is_private: t.is_private,
                     is_home: t.is_home,
+                    is_loading: t.is_loading,
+                    is_playing_audio: t.is_playing_audio,
+                    is_muted: t.is_muted,
+                    is_pinned: t.is_pinned,
                 })
                 .collect(),
             bookmark_count,
@@ -251,6 +290,9 @@ impl AppState {
             active_downloads: self.downloader.active_count(),
             active_torrents,
             adblock_enabled: self.adblock.is_enabled(),
+            active_site_adblock_allowed: active
+                .filter(|t| !t.is_home && is_web_url(&t.url))
+                .is_some_and(|t| self.adblock.is_allowlisted(&t.url)),
             blocked_count: self.adblock.blocked_count(),
             adblock_rules: self.adblock.rule_count(),
             quick_links: self.settings.quick_links.clone(),
@@ -260,6 +302,9 @@ impl AppState {
             torrent_dir: self.torrents.output_dir().to_string_lossy().to_string(),
             maximized: self.window_maximized,
             fullscreen: self.window_fullscreen,
+            zoom_percent: self.settings.text_zoom_percent,
+            bookmarks_bar_enabled: self.settings.bookmarks_bar_enabled,
+            toolbar_height: self.toolbar_height(),
             app_version: env!("CARGO_PKG_VERSION"),
             settings: self.settings.clone(),
         };
@@ -275,8 +320,9 @@ impl AppState {
             !t.is_home && !t.url.starts_with("dab://") && t.webview.is_some()
         });
 
+        let toolbar_h = self.toolbar_height();
         let chrome_height = if has_content && !self.overlay_open {
-            TOOLBAR_HEIGHT_PX
+            toolbar_h
         } else {
             size.height
         };
@@ -288,8 +334,8 @@ impl AppState {
         });
 
         let content_rect = Rect {
-            position: LogicalPosition::new(0.0, TOOLBAR_HEIGHT_PX).into(),
-            size: LogicalSize::new(size.width, (size.height - TOOLBAR_HEIGHT_PX).max(0.0)).into(),
+            position: LogicalPosition::new(0.0, toolbar_h).into(),
+            size: LogicalSize::new(size.width, (size.height - toolbar_h).max(0.0)).into(),
         };
         if !has_content {
             crate::webview_ops::raise_chrome_above_tabs(window);
@@ -308,6 +354,14 @@ impl AppState {
 
     pub fn close_tab(&mut self, id: &str) {
         if let Some(idx) = self.tabs.iter().position(|t| t.id == id) {
+            let tab_ref = &self.tabs[idx];
+            if !tab_ref.is_private && !tab_ref.is_home && is_web_url(&tab_ref.url) {
+                self.closed_tabs
+                    .push((tab_ref.url.clone(), tab_ref.title.clone()));
+                if self.closed_tabs.len() > 25 {
+                    self.closed_tabs.remove(0);
+                }
+            }
             if let Some(wv) = self.tabs[idx].webview.take() {
                 let _ = wv.set_visible(false);
                 drop(wv);
@@ -431,6 +485,7 @@ impl AppState {
                 url: t.url.clone(),
                 title: t.title.clone(),
                 last_active_at: t.last_active_at,
+                is_pinned: t.is_pinned,
             })
             .collect();
         self.settings.session_tabs = tabs;
@@ -461,6 +516,7 @@ impl AppState {
         self.tabs.clear();
         for s in &saved {
             let mut tab = Tab::loading(s.url.clone(), s.title.clone(), false);
+            tab.is_pinned = s.is_pinned;
             tab.last_active_at = if s.last_active_at == 0 {
                 now
             } else {

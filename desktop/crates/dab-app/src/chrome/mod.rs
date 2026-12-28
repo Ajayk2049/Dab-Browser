@@ -5,17 +5,24 @@ mod markup_home;
 mod markup_modals;
 mod markup_settings;
 mod phosphor_icons;
+mod scripts_bookmarks_bar;
+mod scripts_browsing;
 mod scripts_core;
 mod scripts_dossier;
 mod scripts_downloads;
 mod scripts_downloads_table;
+mod scripts_engine_picker;
 mod scripts_grabber;
 mod scripts_overlays;
 mod scripts_pages;
 mod scripts_settings;
+mod scripts_tab_ctx;
 mod styles_base;
+mod styles_bookmarks_bar;
+mod styles_browsing;
 mod styles_dl_table;
 mod styles_dossier;
+mod styles_engine_picker;
 mod styles_grabber;
 mod styles_home;
 mod styles_motion;
@@ -23,6 +30,7 @@ mod styles_overlays;
 mod styles_pages;
 mod styles_settings;
 mod styles_shell;
+mod styles_tab_ctx;
 
 pub const TAB_STRIP_HEIGHT_PX: f64 = 40.0;
 pub const NAV_BAR_HEIGHT_PX: f64 = 46.0;
@@ -49,6 +57,10 @@ pub fn build_chrome_html() -> String {
 {pages_css}
 {dl_table_css}
 {dossier_css}
+{engine_picker_css}
+{browsing_css}
+{tab_ctx_css}
+{bookmarks_bar_css}
 {motion_css}
 </style>
 </head>
@@ -69,6 +81,10 @@ pub fn build_chrome_html() -> String {
 {scripts_downloads}
 {scripts_dossier}
 {scripts_downloads_table}
+{scripts_engine_picker}
+{scripts_browsing}
+{scripts_tab_ctx}
+{scripts_bookmarks_bar}
 {scripts_grabber}
 {scripts_pages}
 {scripts_settings}
@@ -84,6 +100,10 @@ pub fn build_chrome_html() -> String {
         pages_css = styles_pages::CSS_PAGES,
         dl_table_css = styles_dl_table::CSS_DL_TABLE,
         dossier_css = styles_dossier::CSS_DOSSIER,
+        engine_picker_css = styles_engine_picker::CSS_ENGINE_PICKER,
+        browsing_css = styles_browsing::CSS_BROWSING,
+        tab_ctx_css = styles_tab_ctx::CSS_TAB_CTX,
+        bookmarks_bar_css = styles_bookmarks_bar::CSS_BOOKMARKS_BAR,
         motion_css = styles_motion::CSS_MOTION,
         chrome = markup::MARKUP,
         home_markup = markup_home::MARKUP_HOME,
@@ -95,6 +115,10 @@ pub fn build_chrome_html() -> String {
         scripts_downloads = scripts_downloads::SCRIPTS_DOWNLOADS,
         scripts_dossier = scripts_dossier::SCRIPTS_DOSSIER,
         scripts_downloads_table = scripts_downloads_table::SCRIPTS_DOWNLOADS_TABLE,
+        scripts_engine_picker = scripts_engine_picker::SCRIPTS_ENGINE_PICKER,
+        scripts_browsing = scripts_browsing::SCRIPTS_BROWSING,
+        scripts_tab_ctx = scripts_tab_ctx::SCRIPTS_TAB_CTX,
+        scripts_bookmarks_bar = scripts_bookmarks_bar::SCRIPTS_BOOKMARKS_BAR,
         scripts_grabber = scripts_grabber::SCRIPTS_GRABBER,
         scripts_pages = scripts_pages::SCRIPTS_PAGES,
         scripts_settings = scripts_settings::SCRIPTS_SETTINGS,

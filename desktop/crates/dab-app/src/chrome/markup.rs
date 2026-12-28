@@ -42,11 +42,16 @@ pub const MARKUP: &str = r##"
       <button type="button" class="omnibox-leading" id="siteInfoBtn" title="Search" onclick="openPageInfo()">
         <span class="ph" data-ph="magnifying-glass" data-ph-size="15"></span>
       </button>
+      <button type="button" class="engine-trigger omni" id="omniEngineBtn" title="Search engine" aria-haspopup="menu" onclick="toggleEnginePicker('omni', event)">
+        <span class="engine-icon"><span class="engine-mark">D</span></span>
+      </button>
+      <span class="engine-sep" aria-hidden="true"></span>
       <span class="badge-private">
         <span class="ph" data-ph="detective" data-ph-size="13"></span>
         Private
       </span>
-      <input id="omnibox" class="omnibox-input" type="text" placeholder="Search or enter website address…" autocomplete="off" spellcheck="false" />
+      <input id="omnibox" class="omnibox-input" type="text" placeholder="Search or enter website address…" autocomplete="off" spellcheck="false" onfocus="openOmniSuggest()" oninput="openOmniSuggest()" onkeydown="handleOmniKey(event)" onblur="setTimeout(closeOmniSuggest, 120)" />
+      <button type="button" class="omnibox-zoom" id="zoomBtn" title="Reset zoom (Ctrl+0)" onclick="resetZoom()">100%</button>
       <button type="button" class="omnibox-star" id="bookmarkBtn" title="Bookmark this page (Ctrl+D)" onclick="send('toggle_bookmark')">
         <span class="ph" data-ph="star" data-ph-size="16"></span>
       </button>
@@ -63,6 +68,8 @@ pub const MARKUP: &str = r##"
     </div>
   </header>
 
+  <nav class="bookmarks-bar" id="bookmarksBar" aria-label="Bookmarks bar"></nav>
+
   <div class="grabber-backdrop" id="grabberBackdrop" onclick="closeGrabber()">
     <div class="grabber-popover" id="grabberPopover" onclick="event.stopPropagation()">
       <div class="grabber-head">
@@ -77,6 +84,35 @@ pub const MARKUP: &str = r##"
       </div>
       <div class="grabber-body" id="grabberBody" onclick="handleGrabberClick(event)"></div>
     </div>
+  </div>
+
+  <div class="suggest-backdrop" id="suggestBackdrop" onclick="closeOmniSuggest()">
+    <div class="omni-suggest" id="omniSuggest" role="listbox" onclick="event.stopPropagation()"></div>
+  </div>
+
+  <div class="find-backdrop" id="findBackdrop">
+    <div class="find-bar" role="dialog" aria-label="Find in page" onclick="event.stopPropagation()">
+      <span class="ph" data-ph="magnifying-glass" data-ph-size="14" style="color:var(--on-muted);flex-shrink:0;"></span>
+      <input id="findInput" class="find-input" type="text" placeholder="Find in page…" autocomplete="off" spellcheck="false" oninput="runFind(true)" onkeydown="handleFindKey(event)" />
+      <span class="find-sep" aria-hidden="true"></span>
+      <button type="button" class="find-btn" title="Previous match (Shift+Enter)" onclick="runFind(false)">
+        <span class="ph" data-ph="caret-up" data-ph-size="13"></span>
+      </button>
+      <button type="button" class="find-btn" title="Next match (Enter)" onclick="runFind(true)">
+        <span class="ph" data-ph="caret-down" data-ph-size="13"></span>
+      </button>
+      <button type="button" class="find-btn" title="Close (Esc)" onclick="closeFindBar()">
+        <span class="ph" data-ph="x" data-ph-size="13"></span>
+      </button>
+    </div>
+  </div>
+
+  <div class="tab-ctx-backdrop" id="tabCtxBackdrop" onclick="closeTabCtxMenu()">
+    <div class="tab-ctx-menu" id="tabCtxMenu" role="menu" onclick="event.stopPropagation()"></div>
+  </div>
+
+  <div class="engine-backdrop" id="engineBackdrop" onclick="closeEnginePicker()">
+    <div class="engine-menu" id="engineMenu" role="menu" onclick="event.stopPropagation()"></div>
   </div>
 
   <div class="menu-backdrop" id="menuBackdrop" onclick="closeOverlays()">
@@ -125,6 +161,11 @@ pub const MARKUP: &str = r##"
         <span class="menu-item-label">Downloads</span>
         <span class="meta"><span class="chip brand" id="menuDlChip">0 active</span><span class="shortcut">Ctrl+J</span></span>
       </button>
+      <button class="menu-item" onclick="closeOverlays(); toggleBookmarksBar()">
+        <span class="menu-ico"><span class="ph" data-ph="bookmark-simple" data-ph-size="16"></span></span>
+        <span class="menu-item-label">Bookmarks bar</span>
+        <span class="shortcut">Ctrl+Shift+B</span>
+      </button>
       <button class="menu-item" onclick="openInternalTab('dab://bookmarks')">
         <span class="menu-ico"><span class="ph" data-ph="bookmarks" data-ph-size="16"></span></span>
         <span class="menu-item-label">Bookmarks &amp; History</span>
@@ -133,6 +174,16 @@ pub const MARKUP: &str = r##"
       <button class="menu-item" onclick="openModal('importModal')">
         <span class="menu-ico"><span class="ph" data-ph="download" data-ph-size="16"></span></span>
         <span class="menu-item-label">Import from browser…</span>
+      </button>
+      <button class="menu-item" id="menuFindBtn" onclick="openFindBar()">
+        <span class="menu-ico"><span class="ph" data-ph="magnifying-glass" data-ph-size="16"></span></span>
+        <span class="menu-item-label">Find in page…</span>
+        <span class="shortcut">Ctrl+F</span>
+      </button>
+      <button class="menu-item" onclick="reopenClosedTab()">
+        <span class="menu-ico"><span class="ph" data-ph="arrow-counter-clockwise" data-ph-size="16"></span></span>
+        <span class="menu-item-label">Reopen closed tab</span>
+        <span class="shortcut">Ctrl+Shift+T</span>
       </button>
       <button class="menu-item" id="menuPrintBtn" onclick="closeOverlays(); send('print_page')">
         <span class="menu-ico"><span class="ph" data-ph="printer" data-ph-size="16"></span></span>

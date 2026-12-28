@@ -79,11 +79,16 @@ pub const SCRIPTS_CORE: &str = r##"
   }
 
   function hideAllOverlays() {
-    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open, .grabber-backdrop.open, .dossier-backdrop.open').forEach((el) => el.classList.remove('open'));
+    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open, .grabber-backdrop.open, .dossier-backdrop.open, .engine-backdrop.open, .suggest-backdrop.open, .find-backdrop.open, .tab-ctx-backdrop.open').forEach((el) => el.classList.remove('open'));
     const menuBtn = $('menuBtn');
     if (menuBtn) menuBtn.classList.remove('active');
     const dlBtn = $('downloadsBtn');
     if (dlBtn) dlBtn.classList.remove('open');
+    ['omniEngineBtn', 'homeEngineBtn'].forEach((id) => {
+      const btn = $(id);
+      if (btn) btn.classList.remove('open');
+    });
+    if (typeof enginePickerSource !== 'undefined') enginePickerSource = null;
     if (typeof grabberOpen !== 'undefined') grabberOpen = false;
   }
 
@@ -155,6 +160,17 @@ pub const SCRIPTS_CORE: &str = r##"
     e.preventDefault();
     const val = $('omnibox').value.trim();
     if (!val) return false;
+    nav(val);
+    return false;
+  }
+
+  function submitHomeSearch(e) {
+    e.preventDefault();
+    const input = $('homeSearchInput');
+    if (!input) return false;
+    const val = input.value.trim();
+    if (!val) return false;
+    input.value = '';
     nav(val);
     return false;
   }
@@ -264,6 +280,7 @@ pub const SCRIPTS_CORE: &str = r##"
     setDis('navHomeBtn', !!state.active_is_home);
     setHide('menuPrintBtn', !isLiveWeb);
     setHide('menuPdfBtn', !isLiveWeb);
+    setHide('menuFindBtn', !isLiveWeb);
 
     const canBookmark = isLiveWeb;
     const bookmarkBtn = $('bookmarkBtn');
@@ -308,9 +325,11 @@ pub const SCRIPTS_CORE: &str = r##"
       dlBadge.classList.add('show');
     } else dlBadge.classList.remove('show');
 
-    /* Home ledger + content visibility */
-    $('homeBookmarkCount').textContent = formatCount(state.bookmark_count);
-    $('homeHistoryCount').textContent = formatCount(state.history_count);
+    /* Home content visibility */
+    const homeBm = $('homeBookmarkCount');
+    if (homeBm) homeBm.textContent = formatCount(state.bookmark_count);
+    const homeHist = $('homeHistoryCount');
+    if (homeHist) homeHist.textContent = formatCount(state.history_count);
     const homeBlocked = $('homeBlockedCount');
     if (homeBlocked) homeBlocked.textContent = formatCount(state.blocked_count);
     const homeShield = $('homeShieldChip');
@@ -351,6 +370,9 @@ pub const SCRIPTS_CORE: &str = r##"
 
     renderTabs(state);
     renderHome(state);
+    if (typeof syncEnginePickers === 'function') syncEnginePickers(state);
+    if (typeof syncZoomBadge === 'function') syncZoomBadge(state);
+    if (typeof renderBookmarksBar === 'function') renderBookmarksBar(state);
 
     if ($('libraryModal').classList.contains('open')) renderLibrary();
     if ($('pageInfoModal').classList.contains('open')) fillPageInfo();
@@ -359,7 +381,7 @@ pub const SCRIPTS_CORE: &str = r##"
   };
 
   function renderTabs(state) {
-    const sig = JSON.stringify(state.tabs.map((t) => [t.id, t.title, t.url, t.is_private, t.is_home])) + '|' + state.active_tab_id;
+    const sig = JSON.stringify(state.tabs.map((t) => [t.id, t.title, t.url, t.is_private, t.is_home, t.is_loading, t.is_playing_audio, t.is_muted, t.is_pinned])) + '|' + state.active_tab_id;
     if (sig === lastTabsSig) return;
     lastTabsSig = sig;
     $('tabList').innerHTML = state.tabs.map((t) => {
@@ -367,7 +389,9 @@ pub const SCRIPTS_CORE: &str = r##"
       const host = hostOf(t.url);
       const label = t.title || (t.is_home ? (t.is_private ? 'Private Tab' : 'New Tab') : (host || t.url || 'Tab'));
       let fav;
-      if (t.is_private) {
+      if (t.is_loading && !t.is_home) {
+        fav = `<span class="tab-favicon-wrap"><span class="tab-spinner" aria-hidden="true"></span></span>`;
+      } else if (t.is_private) {
         fav = `<span class="tab-favicon-wrap">${ph('detective', 14)}</span>`;
       } else if (t.is_home) {
         fav = `<span class="tab-favicon-wrap">${ph('file', 14)}</span>`;
@@ -380,9 +404,13 @@ pub const SCRIPTS_CORE: &str = r##"
       } else {
         fav = `<span class="tab-favicon-wrap">${ph('file', 14)}</span>`;
       }
-      return `<div class="tab ${active ? 'active' : ''} ${t.is_private ? 'private-tab' : ''}" data-tab-id="${escapeAttr(t.id)}" title="${escapeAttr(label)}">
+      const audioBtn = (t.is_playing_audio || t.is_muted)
+        ? `<button class="tab-audio-btn ${t.is_muted ? 'muted' : ''}" title="${t.is_muted ? 'Unmute tab' : 'Mute tab'}" data-mute-tab="${escapeAttr(t.id)}">${ph(t.is_muted ? 'speaker-simple-slash' : 'speaker-high', 12)}</button>`
+        : '';
+      return `<div class="tab ${active ? 'active' : ''} ${t.is_private ? 'private-tab' : ''} ${t.is_pinned ? 'pinned' : ''}" draggable="true" data-tab-id="${escapeAttr(t.id)}" title="${escapeAttr(label)}">
         ${fav}
         <span class="tab-title">${escapeHtml(label)}</span>
+        ${audioBtn}
         <button class="tab-close" title="Close tab" data-close-tab="${escapeAttr(t.id)}">${ph('x', 11)}</button>
       </div>`;
     }).join('');
@@ -553,11 +581,40 @@ pub const SCRIPTS_CORE: &str = r##"
     const secIcon = $('pageInfoSecurityIcon');
     secIcon.innerHTML = ph(secure ? 'lock-simple' : 'info', 16);
     secIcon.className = 'glyph-box ' + (secure ? 'success' : plain ? 'warning' : 'brand');
-    $('pageInfoShieldTitle').textContent = s.adblock_enabled ? 'Ad blocker active' : 'Ad blocker paused';
+    $('pageInfoShieldTitle').textContent = !s.adblock_enabled
+      ? 'Ad blocker paused globally'
+      : s.active_site_adblock_allowed ? 'Ad blocker paused on this site' : 'Ad blocker active';
     $('pageInfoShieldNote').textContent = `${formatCount(s.blocked_count)} blocked requests · ${formatCount(s.adblock_rules)} loaded filter rules`;
-    $('pageInfoShieldIcon').className = 'glyph-box ' + (s.adblock_enabled ? 'success' : 'warning');
+    $('pageInfoShieldIcon').className = 'glyph-box ' + (s.adblock_enabled && !s.active_site_adblock_allowed ? 'success' : 'warning');
     $('pageInfoShieldIcon').innerHTML = ph('shield-check', 16);
+    const shieldBtn = $('pageInfoShieldBtn');
+    if (shieldBtn) {
+      shieldBtn.style.display = s.adblock_enabled && /^https?:\/\//i.test(url) ? '' : 'none';
+      shieldBtn.textContent = s.active_site_adblock_allowed ? 'Enable on site' : 'Pause on site';
+    }
   }
+
+  function toggleSiteAdblock() {
+    const url = (lastState && lastState.active_url) || '';
+    const host = hostOf(url);
+    if (!host) return;
+    closeOverlays();
+    send('toggle_site_adblock', { host });
+  }
+
+  window.__dabShowPermission = function(req) {
+    if (!req || !req.id) return;
+    const label = `${req.host} wants to access your ${req.kind}.`;
+    const allow = window.confirm(`${label}\n\nClick OK to Allow (and remember for this site), or Cancel to Block.`);
+    send('resolve_permission', {
+      id: req.id,
+      host: req.host || '',
+      kind: req.kind || 'permission',
+      allow: !!allow,
+      remember: true,
+    });
+    setOverlay(false);
+  };
 
   function copyCurrentUrl() {
     const url = (lastState && lastState.active_url) || '';

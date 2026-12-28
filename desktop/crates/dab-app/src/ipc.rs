@@ -1,5 +1,4 @@
 use crate::backup;
-use crate::chrome::TOOLBAR_HEIGHT_PX;
 use crate::state::{compact_title, now_unix, AppEvent, AppState, Tab};
 use crate::webview_ops;
 use dab_core::{
@@ -40,6 +39,38 @@ pub enum IpcCommand {
         id: String,
     },
     CloseActiveTab,
+    ReopenClosedTab,
+    DuplicateTab {
+        id: String,
+    },
+    TogglePinTab {
+        id: String,
+    },
+    CloseOtherTabs {
+        id: String,
+    },
+    CloseTabsToRight {
+        id: String,
+    },
+    MoveTab {
+        id: String,
+        to_index: usize,
+    },
+    ToggleTabMute {
+        id: String,
+    },
+    SetZoom {
+        #[serde(default)]
+        delta: i16,
+        #[serde(default)]
+        reset: bool,
+    },
+    FindInPage {
+        query: String,
+        #[serde(default)]
+        forward: Option<bool>,
+    },
+    ClearFindInPage,
     ToggleTheme,
     SetThemeMode {
         mode: String,
@@ -48,7 +79,19 @@ pub enum IpcCommand {
         engine: String,
     },
     ToggleAdblock,
+    ToggleSiteAdblock {
+        host: String,
+    },
+    ResolvePermission {
+        id: u64,
+        host: String,
+        kind: String,
+        allow: bool,
+        #[serde(default)]
+        remember: bool,
+    },
     ToggleBookmark,
+    ToggleBookmarksBar,
     RemoveBookmark {
         url: String,
     },
@@ -255,6 +298,144 @@ pub fn handle_command(
             state.push_state(chrome);
             state.save_session();
         }
+        IpcCommand::ReopenClosedTab => {
+            if let Some((url, title)) = state.closed_tabs.pop() {
+                state.overlay_open = false;
+                let tab = Tab::loading(url, title, false);
+                let new_id = tab.id.clone();
+                state.tabs.push(tab);
+                state.active_tab_id = new_id;
+                ensure_active_webview(state, window, proxy);
+                state.sync_layout(window, chrome);
+                state.push_state(chrome);
+                state.save_session();
+            } else {
+                toast(chrome, "No recently closed tabs");
+            }
+        }
+        IpcCommand::DuplicateTab { id } => {
+            if let Some(pos) = state.tabs.iter().position(|t| t.id == id) {
+                let src = &state.tabs[pos];
+                let mut dup = if src.is_home {
+                    Tab::home(src.is_private)
+                } else {
+                    Tab::loading(src.url.clone(), src.title.clone(), src.is_private)
+                };
+                dup.is_pinned = false;
+                let new_id = dup.id.clone();
+                state.tabs.insert(pos + 1, dup);
+                state.active_tab_id = new_id;
+                ensure_active_webview(state, window, proxy);
+                state.sync_layout(window, chrome);
+                state.push_state(chrome);
+                state.save_session();
+            }
+        }
+        IpcCommand::TogglePinTab { id } => {
+            if let Some(pos) = state.tabs.iter().position(|t| t.id == id) {
+                let mut tab = state.tabs.remove(pos);
+                tab.is_pinned = !tab.is_pinned;
+                let pin_count = state.tabs.iter().filter(|t| t.is_pinned).count();
+                if tab.is_pinned {
+                    state.tabs.insert(pin_count, tab);
+                } else {
+                    state.tabs.insert(pin_count, tab);
+                }
+                state.push_state(chrome);
+                state.save_session();
+            }
+        }
+        IpcCommand::CloseOtherTabs { id } => {
+            let to_close: Vec<String> = state
+                .tabs
+                .iter()
+                .filter(|t| t.id != id && !t.is_pinned)
+                .map(|t| t.id.clone())
+                .collect();
+            for cid in to_close {
+                state.close_tab(&cid);
+            }
+            if state.tabs.iter().any(|t| t.id == id) {
+                state.active_tab_id = id;
+            }
+            ensure_active_webview(state, window, proxy);
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
+            state.save_session();
+        }
+        IpcCommand::CloseTabsToRight { id } => {
+            if let Some(pos) = state.tabs.iter().position(|t| t.id == id) {
+                let to_close: Vec<String> = state.tabs[pos + 1..]
+                    .iter()
+                    .filter(|t| !t.is_pinned)
+                    .map(|t| t.id.clone())
+                    .collect();
+                for cid in to_close {
+                    state.close_tab(&cid);
+                }
+                ensure_active_webview(state, window, proxy);
+                state.sync_layout(window, chrome);
+                state.push_state(chrome);
+                state.save_session();
+            }
+        }
+        IpcCommand::MoveTab { id, to_index } => {
+            if let Some(from) = state.tabs.iter().position(|t| t.id == id) {
+                let tab = state.tabs.remove(from);
+                let pin_count = state.tabs.iter().filter(|t| t.is_pinned).count();
+                let clamped = if tab.is_pinned {
+                    to_index.min(pin_count)
+                } else {
+                    to_index.max(pin_count).min(state.tabs.len())
+                };
+                state.tabs.insert(clamped, tab);
+                state.push_state(chrome);
+                state.save_session();
+            }
+        }
+        IpcCommand::ToggleTabMute { id } => {
+            if let Some(tab) = state.tabs.iter_mut().find(|t| t.id == id) {
+                if let Some(wv) = &tab.webview {
+                    if let Some(muted) = crate::webview_tab_events::toggle_tab_mute(wv) {
+                        tab.is_muted = muted;
+                        state.push_state(chrome);
+                    }
+                }
+            }
+        }
+        IpcCommand::SetZoom { delta, reset } => {
+            let next = if reset {
+                100u16
+            } else {
+                (state.settings.text_zoom_percent as i16 + delta).clamp(50, 200) as u16
+            };
+            state.settings.text_zoom_percent = next;
+            let _ = state.store.save_settings(&state.settings);
+            for tab in &state.tabs {
+                if let Some(wv) = &tab.webview {
+                    webview_ops::set_zoom(wv, next);
+                }
+            }
+            state.push_state(chrome);
+        }
+        IpcCommand::FindInPage { query, forward } => {
+            if let Some(tab) = state.active_tab() {
+                if let Some(wv) = &tab.webview {
+                    crate::webview_tab_events::find_in_page(
+                        wv,
+                        &query,
+                        forward.unwrap_or(true),
+                    );
+                }
+            }
+        }
+        IpcCommand::ClearFindInPage => {
+            if let Some(tab) = state.active_tab() {
+                if let Some(wv) = &tab.webview {
+                    crate::webview_tab_events::clear_find_in_page(wv);
+                }
+            }
+        }
         IpcCommand::ToggleTheme => {
             state.settings.theme_mode = if state.effective_dark() {
                 ThemeMode::Light
@@ -299,6 +480,58 @@ pub fn handle_command(
                     "Ad blocker paused"
                 },
             );
+        }
+        IpcCommand::ToggleSiteAdblock { host } => {
+            if let Some(norm) = crate::site_controls::normalize_site_host(&host) {
+                if let Some(pos) = state
+                    .settings
+                    .adblock_allowlist
+                    .iter()
+                    .position(|h| h == &norm)
+                {
+                    state.settings.adblock_allowlist.remove(pos);
+                    toast(chrome, &format!("Ad blocker enabled for {norm}"));
+                } else {
+                    state.settings.adblock_allowlist.push(norm.clone());
+                    toast(chrome, &format!("Ad blocker paused for {norm}"));
+                }
+                state
+                    .adblock
+                    .set_allowlist(state.settings.adblock_allowlist.iter().cloned());
+                let _ = state.store.save_settings(&state.settings);
+                if let Some(tab) = state.active_tab() {
+                    if let Some(wv) = &tab.webview {
+                        let _ = wv.evaluate_script("location.reload();");
+                    }
+                }
+                state.push_state(chrome);
+            }
+        }
+        IpcCommand::ResolvePermission {
+            id,
+            host,
+            kind,
+            allow,
+            remember,
+        } => {
+            crate::site_controls::resolve_permission(id, allow);
+            if remember {
+                if let Some(norm) = crate::site_controls::normalize_site_host(&host) {
+                    state
+                        .settings
+                        .site_permissions
+                        .entry(norm)
+                        .or_default()
+                        .insert(kind, allow);
+                    let _ = state.store.save_settings(&state.settings);
+                }
+            }
+        }
+        IpcCommand::ToggleBookmarksBar => {
+            state.settings.bookmarks_bar_enabled = !state.settings.bookmarks_bar_enabled;
+            let _ = state.store.save_settings(&state.settings);
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
         }
         IpcCommand::ToggleBookmark => {
             let can_bookmark = state
@@ -682,6 +915,69 @@ pub fn handle_app_event(
                 }
                 state.push_state(chrome);
             }
+        }
+        AppEvent::TabLoading { tab_id, loading } => {
+            if let Some(tab) = state.tabs.iter_mut().find(|t| t.id == tab_id) {
+                if tab.is_loading != loading {
+                    tab.is_loading = loading;
+                    state.push_state(chrome);
+                }
+            }
+        }
+        AppEvent::TabAudio { tab_id, playing } => {
+            if let Some(tab) = state.tabs.iter_mut().find(|t| t.id == tab_id) {
+                if tab.is_playing_audio != playing {
+                    tab.is_playing_audio = playing;
+                    state.push_state(chrome);
+                }
+            }
+        }
+        AppEvent::TabMuted { tab_id, muted } => {
+            if let Some(tab) = state.tabs.iter_mut().find(|t| t.id == tab_id) {
+                if tab.is_muted != muted {
+                    tab.is_muted = muted;
+                    state.push_state(chrome);
+                }
+            }
+        }
+        AppEvent::PermissionRequested { id, host, kind } => {
+            if let Some(saved) = state
+                .settings
+                .site_permissions
+                .get(&host)
+                .and_then(|m| m.get(&kind))
+                .copied()
+            {
+                crate::site_controls::resolve_permission(id, saved);
+                return;
+            }
+            if let Ok(payload) = serde_json::to_string(&serde_json::json!({
+                "id": id,
+                "host": host,
+                "kind": kind,
+            })) {
+                state.overlay_open = true;
+                state.sync_layout(window, chrome);
+                let _ = chrome.evaluate_script(&format!("window.__dabShowPermission({payload});"));
+            }
+        }
+        AppEvent::OpenNewPrivateTab { url } => {
+            if url.trim().is_empty() || url == "about:blank" {
+                return;
+            }
+            let resolved = resolve_omnibox_input_with_safe(
+                &url,
+                &state.settings.search_engine,
+                state.settings.safe_search,
+            );
+            state.overlay_open = false;
+            let tab = Tab::loading(resolved.clone(), compact_title(&resolved), true);
+            let new_id = tab.id.clone();
+            state.tabs.push(tab);
+            state.active_tab_id = new_id;
+            ensure_active_webview(state, window, proxy);
+            state.sync_layout(window, chrome);
+            state.push_state(chrome);
         }
         AppEvent::OpenNewTab { url } => {
             if url.trim().is_empty() || url == "about:blank" {
@@ -1238,9 +1534,10 @@ fn ensure_tab_webview(
     let download_proxy = proxy.clone();
     let adblock_for_hook = adblock.clone();
 
+    let toolbar_h = state.toolbar_height();
     let bounds = Rect {
-        position: LogicalPosition::new(0.0, TOOLBAR_HEIGHT_PX).into(),
-        size: LogicalSize::new(size.width, (size.height - TOOLBAR_HEIGHT_PX).max(0.0)).into(),
+        position: LogicalPosition::new(0.0, toolbar_h).into(),
+        size: LogicalSize::new(size.width, (size.height - toolbar_h).max(0.0)).into(),
     };
 
     let dark = state.effective_dark();
@@ -1316,6 +1613,9 @@ fn ensure_tab_webview(
     if let Ok(wv) = builder.build_as_child(window) {
         crate::adblock_hook::install(&wv, adblock_for_hook, proxy.clone());
         webview_ops::install_source_changed_hook(&wv, tab_id.clone(), proxy.clone());
+        crate::webview_tab_events::install_tab_event_hooks(&wv, tab_id.clone(), proxy.clone());
+        crate::site_controls::install_permission_hook(&wv, proxy.clone());
+        crate::page_context_menu::install_page_context_menu(&wv, proxy.clone());
         webview_ops::set_zoom(&wv, settings.text_zoom_percent);
         webview_ops::apply_color_scheme(&wv, settings.theme_mode);
         webview_ops::set_webview_bg_color(&wv, dark);

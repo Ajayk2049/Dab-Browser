@@ -8,16 +8,51 @@ pub const CSS_HOME: &str = r#"
 
   .home-inner {
     width: 100%; max-width: 1060px; margin: 0 auto;
-    padding: 28px 32px 52px; display: flex; flex-direction: column; gap: 24px;
+    padding: 56px 32px 56px; display: flex; flex-direction: column; gap: 28px;
   }
 
-  /* ── Editorial hero + numeric ledger ─────────────────────────────── */
-  .home-hero {
-    display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
-    padding-bottom: 20px; border-bottom: 1px solid var(--outline-soft);
-    flex-wrap: wrap;
+  /* ── Central search box ──────────────────────────────────────────── */
+  .home-search-wrap {
+    width: 100%; display: flex; justify-content: center;
+    padding: 28px 0 36px;
   }
-  .home-hero-copy { flex: 1 1 320px; min-width: 0; }
+  .home-search {
+    width: 100%; max-width: 680px; height: 58px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 10px 0 9px;
+    background: var(--surface); border: 1px solid var(--outline);
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+  }
+  .home-search:hover { border-color: var(--outline-strong); }
+  .home-search:focus-within {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-softer);
+  }
+  .home-search-ico {
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--on-muted); flex-shrink: 0;
+  }
+  .home-search:focus-within .home-search-ico { color: var(--brand); }
+  .home-search input {
+    flex: 1; min-width: 0; height: 100%;
+    border: none; outline: none; background: transparent;
+    color: var(--on-surface); font-size: 16px; font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+  .home-search input::placeholder { color: var(--on-muted); }
+  .home-search-go {
+    width: 38px; height: 38px; border-radius: 10px;
+    border: 1px solid transparent; background: var(--surface-container);
+    color: var(--on-muted); display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  }
+  .home-search-go:hover {
+    background: var(--brand); color: var(--on-brand); border-color: var(--brand);
+  }
+  .home-shortcuts { margin-top: 8px; }
   .hero-kicker {
     display: flex; align-items: center; gap: 6px; margin-bottom: 10px;
     font-family: var(--mono); font-size: 10px; font-weight: 500;
@@ -26,34 +61,6 @@ pub const CSS_HOME: &str = r#"
   .hero-kicker img { width: 16px; height: 16px; object-fit: contain; filter: none; background: #FFFFFF; border-radius: 3px; padding: 1px; }
   .hero-kicker-sep { opacity: 0.5; }
   .hero-kicker.centered { justify-content: center; }
-  .home-hero h1 {
-    font-family: var(--display-font); font-size: clamp(28px, 3.6vw, 38px);
-    font-weight: 700; letter-spacing: -0.035em; line-height: 1.04;
-  }
-  .home-hero p { color: var(--on-muted); font-size: 13px; margin-top: 8px; }
-
-  .home-ledger {
-    display: flex; flex-shrink: 0; overflow: hidden;
-    background: var(--surface); border: 1px solid var(--outline);
-    border-radius: var(--r-lg);
-  }
-  .ledger-cell {
-    min-width: 92px; padding: 10px 14px 9px; border: none; background: transparent;
-    text-align: left; display: flex; flex-direction: column; gap: 1px; color: inherit;
-    transition: background var(--dur-fast) ease;
-  }
-  .ledger-cell + .ledger-cell { border-left: 1px solid var(--outline-soft); }
-  button.ledger-cell:hover { background: var(--surface-container); }
-  .ledger-cell.static { cursor: default; }
-  .ledger-num {
-    font-family: var(--display-font); font-size: 20px; font-weight: 700;
-    letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums;
-  }
-  .ledger-label {
-    font-family: var(--mono); font-size: 9px; letter-spacing: 0.07em;
-    text-transform: uppercase; color: var(--on-muted); white-space: nowrap;
-  }
-  .ledger-label.off { color: var(--danger); }
 
   /* ── Sections ────────────────────────────────────────────────────── */
   .home-block { display: flex; flex-direction: column; }
@@ -201,9 +208,9 @@ pub const CSS_HOME: &str = r#"
   .privacy-card .divider { margin: 6px 0; }
 
   @media (max-width: 760px) {
-    .home-inner { padding: 22px 18px 44px; gap: 20px; }
-    .home-ledger { width: 100%; }
-    .ledger-cell { flex: 1; min-width: 0; }
+    .home-inner { padding: 32px 18px 44px; gap: 22px; }
+    .home-search-wrap { padding: 18px 0 24px; }
+    .home-search { height: 52px; }
     .quick-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
   }
 "#;

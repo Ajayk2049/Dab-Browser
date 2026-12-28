@@ -436,6 +436,8 @@ pub struct SessionTab {
     pub title: String,
     #[serde(default)]
     pub last_active_at: i64,
+    #[serde(default)]
+    pub is_pinned: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -513,6 +515,12 @@ pub struct BrowserSettings {
     pub autofill_enabled: bool,
     pub save_passwords: bool,
     pub session_tabs: Vec<SessionTab>,
+    #[serde(default)]
+    pub adblock_allowlist: Vec<String>,
+    #[serde(default)]
+    pub site_permissions: std::collections::BTreeMap<String, std::collections::BTreeMap<String, bool>>,
+    #[serde(default)]
+    pub bookmarks_bar_enabled: bool,
 }
 
 impl Default for BrowserSettings {
@@ -548,6 +556,9 @@ impl Default for BrowserSettings {
             autofill_enabled: true,
             save_passwords: true,
             session_tabs: Vec::new(),
+            adblock_allowlist: Vec::new(),
+            site_permissions: std::collections::BTreeMap::new(),
+            bookmarks_bar_enabled: false,
         }
     }
 }

@@ -3,6 +3,7 @@ pub mod default_rules;
 use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
 use adblock::request::Request;
 use adblock::Engine;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
@@ -11,8 +12,28 @@ use std::sync::{Arc, RwLock};
 pub struct AdBlockEngine {
     engine: Arc<RwLock<Engine>>,
     enabled: Arc<AtomicBool>,
+    allowlist: Arc<RwLock<HashSet<String>>>,
     blocked_count: Arc<AtomicU64>,
     rule_count: Arc<AtomicU64>,
+}
+
+fn normalize_host(input: &str) -> Option<String> {
+    let trimmed = input.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let without_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or(&trimmed);
+    let host_port = without_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let host = host_port.split(':').next().unwrap_or("");
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_string())
+    }
 }
 
 impl AdBlockEngine {
@@ -30,9 +51,41 @@ impl AdBlockEngine {
         Self {
             engine: Arc::new(RwLock::new(engine)),
             enabled: Arc::new(AtomicBool::new(enabled)),
+            allowlist: Arc::new(RwLock::new(HashSet::new())),
             blocked_count: Arc::new(AtomicU64::new(0)),
             rule_count: Arc::new(AtomicU64::new(default_rules::STARTER_RULES.len() as u64)),
         }
+    }
+
+    pub fn set_allowlist(&self, hosts: impl IntoIterator<Item = String>) {
+        if let Ok(mut guard) = self.allowlist.write() {
+            guard.clear();
+            for h in hosts {
+                if let Some(norm) = normalize_host(&h) {
+                    guard.insert(norm);
+                }
+            }
+        }
+    }
+
+    pub fn is_allowlisted(&self, url: &str) -> bool {
+        let Some(host) = normalize_host(url) else {
+            return false;
+        };
+        let Ok(guard) = self.allowlist.read() else {
+            return false;
+        };
+        if guard.is_empty() {
+            return false;
+        }
+        if guard.contains(&host) {
+            return true;
+        }
+        guard.iter().any(|allowed| {
+            host.len() > allowed.len()
+                && host.ends_with(allowed.as_str())
+                && host.as_bytes()[host.len() - allowed.len() - 1] == b'.'
+        })
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -118,7 +171,7 @@ impl AdBlockEngine {
 
     /// Returns `true` when `url` should be blocked for the given source page and resource type.
     pub fn should_block(&self, url: &str, source_url: &str, request_type: &str) -> bool {
-        if !self.is_enabled() {
+        if !self.is_enabled() || self.is_allowlisted(source_url) {
             return false;
         }
         let Ok(req) = Request::new(url, source_url, request_type, "GET") else {
@@ -144,7 +197,10 @@ impl AdBlockEngine {
     /// loaded filter lists. Returns an empty string on YouTube so the dedicated
     /// YouTube ad blocker stays untouched.
     pub fn cosmetic_css(&self, url: &str) -> String {
-        if !self.is_enabled() || !(url.starts_with("http://") || url.starts_with("https://")) {
+        if !self.is_enabled()
+            || self.is_allowlisted(url)
+            || !(url.starts_with("http://") || url.starts_with("https://"))
+        {
             return String::new();
         }
         let lower = url.to_ascii_lowercase();

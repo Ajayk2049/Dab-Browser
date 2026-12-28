@@ -49,6 +49,12 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
 
   /* ── Delegated events ─────────────────────────────────────────────── */
   $('tabList').addEventListener('click', (e) => {
+    const muteBtn = e.target.closest('[data-mute-tab]');
+    if (muteBtn) {
+      e.stopPropagation();
+      send('toggle_tab_mute', { id: muteBtn.dataset.muteTab });
+      return;
+    }
     const closeBtn = e.target.closest('[data-close-tab]');
     if (closeBtn) {
       e.stopPropagation();
@@ -237,6 +243,10 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
       }
       if ($('confirmModal').classList.contains('open')) { closeConfirm(); return; }
       if ($('grabberBackdrop')?.classList.contains('open')) { closeGrabber(); return; }
+      if ($('tabCtxBackdrop')?.classList.contains('open')) { closeTabCtxMenu(); return; }
+      if ($('engineBackdrop')?.classList.contains('open')) { closeEnginePicker(); return; }
+      if ($('findBackdrop')?.classList.contains('open')) { closeFindBar(); return; }
+      if ($('suggestBackdrop')?.classList.contains('open')) { closeOmniSuggest(); return; }
       if ($('dlInspector')?.classList.contains('open')) { closeInspector(); return; }
       if (document.querySelector('.modal-backdrop.open, .menu-backdrop.open')) { closeOverlays(); return; }
       if (document.activeElement === $('omnibox')) $('omnibox').blur();
@@ -246,6 +256,8 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
     if (e.key === 'F11') { e.preventDefault(); send('window_toggle_fullscreen'); return; }
     if (e.key === 'F5') { e.preventDefault(); send('reload'); return; }
     if (e.ctrlKey && e.shiftKey && key === 'n') { e.preventDefault(); send('new_tab', { is_private: true }); return; }
+    if (e.ctrlKey && e.shiftKey && key === 't') { e.preventDefault(); reopenClosedTab(); return; }
+    if (e.ctrlKey && e.shiftKey && key === 'b') { e.preventDefault(); toggleBookmarksBar(); return; }
     if (e.ctrlKey && e.shiftKey && key === 'o') { e.preventDefault(); openLibrary('bookmarks'); return; }
     if (e.ctrlKey && e.shiftKey && e.key === 'Tab') { e.preventDefault(); switchRelativeTab(-1); return; }
     if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); switchRelativeTab(1); return; }
@@ -260,6 +272,10 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
         case 't': e.preventDefault(); send('new_tab', { is_private: false }); break;
         case 'w': e.preventDefault(); send('close_active_tab'); break;
         case 'l': case 'k': case 'e': e.preventDefault(); focusOmnibox(); break;
+        case 'f': e.preventDefault(); openFindBar(); break;
+        case '=': case '+': e.preventDefault(); adjustZoom(10); break;
+        case '-': e.preventDefault(); adjustZoom(-10); break;
+        case '0': e.preventDefault(); resetZoom(); break;
         case 'r': e.preventDefault(); send('reload'); break;
         case 'j': e.preventDefault(); openDownloads(); break;
         case 'd': e.preventDefault(); send('toggle_bookmark'); break;
