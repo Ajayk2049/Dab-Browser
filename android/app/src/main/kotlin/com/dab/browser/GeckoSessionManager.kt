@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Central registry of all live [GeckoTabSession]s across normal and private tabs.
@@ -19,6 +22,8 @@ import java.util.concurrent.ConcurrentHashMap
 object GeckoSessionManager : MethodChannel.MethodCallHandler {
 
     private val sessions = ConcurrentHashMap<String, GeckoTabSession>()
+    private val nativeTabSeq = AtomicInteger(0)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var appContext: Context? = null
     private var messenger: BinaryMessenger? = null
     private var controlChannel: MethodChannel? = null
@@ -81,12 +86,25 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
 
     fun allSessions(): Collection<GeckoTabSession> = sessions.values
 
+    fun generateNativeTabId(): String =
+        "tab-native-${System.currentTimeMillis().toString(36)}-${nativeTabSeq.incrementAndGet()}"
+
+    fun invokeFlutter(method: String, arguments: Any?) {
+        val ch = controlChannel ?: return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            ch.invokeMethod(method, arguments)
+        } else {
+            mainHandler.post { controlChannel?.invokeMethod(method, arguments) }
+        }
+    }
+
     fun ensureSession(
         tabId: String,
         isPrivate: Boolean,
         isDesktopMode: Boolean,
         fontSizeFactor: Float,
         initialUrl: String?,
+        openImmediately: Boolean = true,
     ): GeckoTabSession? {
         sessions[tabId]?.let { return it }
         val ctx = appContext ?: return null
@@ -99,6 +117,7 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
             initialDesktopMode = isDesktopMode,
             initialFontFactor = fontSizeFactor,
             initialUrl = initialUrl,
+            openImmediately = openImmediately,
         )
         sessions[tabId] = created
         trimBackgroundTabs()

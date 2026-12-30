@@ -41,23 +41,54 @@ enum TabAutoClosePeriod {
   }
 }
 
+/// What happens when the user chooses "Open in new tab" on a link or media.
+enum OpenInNewTabBehavior {
+  switchToTab,
+  openInBackground;
+
+  String get label {
+    switch (this) {
+      case OpenInNewTabBehavior.switchToTab:
+        return 'Switch to new tab';
+      case OpenInNewTabBehavior.openInBackground:
+        return 'Open in background';
+    }
+  }
+
+  String get subtitle {
+    switch (this) {
+      case OpenInNewTabBehavior.switchToTab:
+        return 'Immediately jump to the new tab';
+      case OpenInNewTabBehavior.openInBackground:
+        return 'Stay on this page and show a Switch prompt';
+    }
+  }
+}
+
 /// User preferences model for tab management.
 /// Complies with rules.md §13, §29.2 (< 200 lines).
 class TabSettingsModel {
   final TabAutoClosePeriod autoClosePeriod;
+  final OpenInNewTabBehavior openInNewTabBehavior;
 
   const TabSettingsModel({
     this.autoClosePeriod = TabAutoClosePeriod.never,
+    this.openInNewTabBehavior = OpenInNewTabBehavior.switchToTab,
   });
 
-  TabSettingsModel copyWith({TabAutoClosePeriod? autoClosePeriod}) {
+  TabSettingsModel copyWith({
+    TabAutoClosePeriod? autoClosePeriod,
+    OpenInNewTabBehavior? openInNewTabBehavior,
+  }) {
     return TabSettingsModel(
       autoClosePeriod: autoClosePeriod ?? this.autoClosePeriod,
+      openInNewTabBehavior: openInNewTabBehavior ?? this.openInNewTabBehavior,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'autoClosePeriod': autoClosePeriod.name,
+        'openInNewTabBehavior': openInNewTabBehavior.name,
       };
 
   factory TabSettingsModel.fromJson(Map<String, dynamic> json) {
@@ -66,11 +97,19 @@ class TabSettingsModel {
       (p) => p.name == raw,
       orElse: () => TabAutoClosePeriod.never,
     );
-    return TabSettingsModel(autoClosePeriod: period);
+    final rawBehavior = json['openInNewTabBehavior'] as String?;
+    final behavior = OpenInNewTabBehavior.values.firstWhere(
+      (b) => b.name == rawBehavior,
+      orElse: () => OpenInNewTabBehavior.switchToTab,
+    );
+    return TabSettingsModel(
+      autoClosePeriod: period,
+      openInNewTabBehavior: behavior,
+    );
   }
 }
 
-/// Persistent service managing tab auto-close preferences.
+/// Persistent service managing tab preferences.
 class TabSettingsService extends ChangeNotifier {
   static final TabSettingsService instance = TabSettingsService._internal();
 

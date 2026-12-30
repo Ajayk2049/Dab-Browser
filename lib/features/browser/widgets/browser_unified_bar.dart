@@ -25,6 +25,8 @@ class BrowserUnifiedBar extends StatefulWidget {
   final bool isHome;
   final bool isPrivate;
   final ValueChanged<bool>? onFocusChanged;
+  final VoidCallback? onOpenSearchOverlay;
+  final ValueChanged<double>? onOpenSearchOverlayWithOffset;
   final VoidCallback onNewTab;
   final int tabCount;
   final VoidCallback onOpenTabs;
@@ -50,6 +52,8 @@ class BrowserUnifiedBar extends StatefulWidget {
     this.isHome = false,
     this.isPrivate = false,
     this.onFocusChanged,
+    this.onOpenSearchOverlay,
+    this.onOpenSearchOverlayWithOffset,
     required this.onNewTab,
     this.tabCount = 1,
     required this.onOpenTabs,
@@ -152,6 +156,8 @@ class _BrowserUnifiedBarState extends State<BrowserUnifiedBar> {
           isHome: widget.isHome,
           isPrivate: widget.isPrivate,
           onFocusChanged: widget.onFocusChanged,
+          onTapOverride: widget.onOpenSearchOverlay,
+          onTapOverrideWithOffset: widget.onOpenSearchOverlayWithOffset,
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
         ),
       ),

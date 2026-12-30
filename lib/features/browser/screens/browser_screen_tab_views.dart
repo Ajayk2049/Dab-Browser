@@ -101,11 +101,14 @@ mixin _BrowserTabViewsMixin on
           ? PrivateHomeView(onOpenUrl: _handleSubmit)
           : BrowserHomeView(
               onOpenUrl: _handleSubmit,
-              onSeeAllBookmarks: _openBookmarks,
               onAddQuickLink: () => BrowserShortcutHelper.openAddQuickLink(context),
               onRemoveQuickLink: (item) => BrowserShortcutHelper.confirmRemoveQuickLink(context, item),
+              onSearchBoxTap: (topOffset) => _openSearchOverlay(
+                fromHome: true,
+                initialTopOffset: topOffset,
+              ),
+              onVoiceSearch: _startVoiceSearch,
               quickLinks: QuickLinksService.instance.quickLinks,
-              bookmarks: BookmarksService.instance.bookmarks,
             );
       if (_isFullScreen) return KeyedSubtree(key: ValueKey(tab.id), child: home);
       final isTablet = ResponsiveLayout.isTablet(context);
@@ -144,9 +147,23 @@ mixin _BrowserTabViewsMixin on
             }),
             onContextMenu: _showContextMenu,
             onSearchSelectedText: (text) {
-              final customUrl = SearchEngineSettingsService.instance.settings.customEngineUrl;
-              final searchUrl = UrlHelper.resolveInput(text, _selectedEngine, customQueryUrl: customUrl);
-              if (searchUrl.isNotEmpty) _openInNewTab(searchUrl);
+              final s = SearchEngineSettingsService.instance.settings;
+              final searchUrl = UrlHelper.resolveInput(
+                text,
+                _selectedEngine,
+                customQueryUrl: s.customEngineUrl,
+                safeSearchMode: s.safeSearchMode,
+              );
+              if (searchUrl.isNotEmpty) {
+                final switchToTab = TabSettingsService.instance.settings.openInNewTabBehavior ==
+                    OpenInNewTabBehavior.switchToTab;
+                _openInNewTab(
+                  searchUrl,
+                  parentTabId: tab.id,
+                  parentIsPrivate: tab.isPrivate,
+                  switchToTab: switchToTab,
+                );
+              }
             },
             onFullScreen: _setFullScreen,
             onChromeVisibilityChanged: _setChromeVisible,

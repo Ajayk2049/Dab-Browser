@@ -4,59 +4,100 @@ import 'package:browser/features/browser/models/home_content_item.dart';
 import 'package:browser/features/browser/widgets/browser_home_view.dart';
 
 void main() {
-  Widget buildTestableWidget(Widget child) {
+  Widget buildTestableWidget(Widget child, {ThemeData? theme}) {
     return MaterialApp(
+      theme: theme,
       home: Scaffold(body: child),
     );
   }
 
   group('BrowserHomeView', () {
-    testWidgets('renders Explore & Discover greeting, quick links, and sections', (tester) async {
+    test('greetingForHour returns appropriate time-of-day greetings', () {
+      expect(BrowserHomeView.greetingForHour(8), 'Good morning');
+      expect(BrowserHomeView.greetingForHour(14), 'Good afternoon');
+      expect(BrowserHomeView.greetingForHour(19), 'Good evening');
+      expect(BrowserHomeView.greetingForHour(23), 'Good night');
+      expect(BrowserHomeView.greetingForHour(2), 'Good night');
+    });
+
+    testWidgets('renders icon, app name, greeting, search box with mic, and quick links in order', (tester) async {
       String? openedUrl;
-      var seeAllTapped = false;
       var addTapped = false;
+      var searchTapped = false;
+      var voiceTapped = false;
 
       await tester.pumpWidget(
         buildTestableWidget(
           BrowserHomeView(
+            now: DateTime(2026, 12, 29, 14, 0),
             onOpenUrl: (url) => openedUrl = url,
-            onSeeAllBookmarks: () => seeAllTapped = true,
             onAddQuickLink: () => addTapped = true,
+            onSearchTap: () => searchTapped = true,
+            onVoiceSearch: () => voiceTapped = true,
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
-      // Verify Greeting
-      expect(find.text('Explore & Discover'), findsOneWidget);
+      // Core elements
+      final iconFinder = find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == 'assets/images/splash_icon.png',
+      );
+      final nameFinder = find.text('Dab Browser');
+      final greetingFinder = find.text('Good afternoon');
+      final searchFinder = find.text('Search the internet');
+      final micFinder = find.byTooltip('Voice search');
+      final quickLinkFinder = find.text('Google');
 
-      // Verify Quick Links
+      expect(iconFinder, findsOneWidget);
+      expect(nameFinder, findsOneWidget);
+      expect(greetingFinder, findsOneWidget);
+      expect(searchFinder, findsOneWidget);
+      expect(micFinder, findsOneWidget);
+
+      // Vertical order: icon -> app name -> greeting -> search box -> quick links
+      expect(tester.getTopLeft(iconFinder).dy, lessThan(tester.getTopLeft(nameFinder).dy));
+      expect(tester.getTopLeft(nameFinder).dy, lessThan(tester.getTopLeft(greetingFinder).dy));
+      expect(tester.getTopLeft(greetingFinder).dy, lessThan(tester.getTopLeft(searchFinder).dy));
+      expect(tester.getTopLeft(searchFinder).dy, lessThan(tester.getTopLeft(quickLinkFinder).dy));
+
+      // Quick links
       expect(find.text('Google'), findsOneWidget);
       expect(find.text('YouTube'), findsOneWidget);
       expect(find.text('Facebook'), findsOneWidget);
       expect(find.text('Reddit'), findsOneWidget);
-      expect(find.text('Linear'), findsNothing);
-      expect(find.text('Figma'), findsNothing);
       expect(find.text('Add'), findsOneWidget);
 
-      // Verify Section headers and updated bookmark empty state (Saved Pages removed)
-      expect(find.text('Bookmarks'), findsOneWidget);
-      expect(find.text('No bookmarks yet. Tap the star icon to bookmark pages.'), findsOneWidget);
-      expect(find.text('Saved Pages'), findsNothing);
+      // Removed sections
+      expect(find.text('Explore & Discover'), findsNothing);
+      expect(find.text('Bookmarks'), findsNothing);
+      expect(find.text('History'), findsNothing);
+      expect(find.text('RECENTLY VISITED'), findsNothing);
+      expect(find.text('Recently visited'), findsNothing);
+      expect(find.text('FAVORITES'), findsNothing);
 
-      // Test tapping a quick link
+      // Interactions
+      await tester.tap(searchFinder);
+      await tester.pump();
+      expect(searchTapped, isTrue);
+      expect(voiceTapped, isFalse);
+
+      searchTapped = false;
+      await tester.tap(micFinder);
+      await tester.pump();
+      expect(voiceTapped, isTrue);
+      expect(searchTapped, isFalse);
+
       await tester.tap(find.text('Google'));
       await tester.pump();
       expect(openedUrl, 'https://www.google.com');
 
-      // Test tapping Add
       await tester.tap(find.text('Add'));
       await tester.pump();
       expect(addTapped, isTrue);
-
-      // Test tapping See all
-      await tester.tap(find.textContaining('See all'));
-      await tester.pump();
-      expect(seeAllTapped, isTrue);
     });
 
     testWidgets('wraps quick links across multiple rows when more than 4 items exist', (tester) async {
@@ -72,14 +113,14 @@ void main() {
         buildTestableWidget(
           BrowserHomeView(
             onOpenUrl: (_) {},
-            onSeeAllBookmarks: () {},
             onAddQuickLink: () {},
             quickLinks: items,
           ),
+          theme: ThemeData.dark(),
         ),
       );
+      await tester.pumpAndSettle();
 
-      // Verify all 5 sites and the Add button exist in the grid
       expect(find.text('Site 1'), findsOneWidget);
       expect(find.text('Site 4'), findsOneWidget);
       expect(find.text('Site 5'), findsOneWidget);
@@ -87,4 +128,3 @@ void main() {
     });
   });
 }
-

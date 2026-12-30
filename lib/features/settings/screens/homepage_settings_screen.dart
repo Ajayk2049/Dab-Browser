@@ -75,17 +75,6 @@ class HomepageSettingsScreen extends StatelessWidget {
                       HomepageSettingsService.instance.updateSettings((cur) => cur.copyWith(showTopSites: !cur.showTopSites));
                     },
                   ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.listDashes,
-                    title: 'Show bookmarks bar',
-                    subtitle: 'Show saved bookmarks below',
-                    trailing: _buildSwitch(s.showBookmarksBar, isDark, (val) {
-                      HomepageSettingsService.instance.updateSettings((cur) => cur.copyWith(showBookmarksBar: val));
-                    }),
-                    onTap: () {
-                      HomepageSettingsService.instance.updateSettings((cur) => cur.copyWith(showBookmarksBar: !cur.showBookmarksBar));
-                    },
-                  ),
                 ],
               ),
             ],

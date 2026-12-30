@@ -54,10 +54,15 @@ mixin _BrowserViewMixin on
     final canReturnFromNewTab = _activeTab.isHome &&
         _lastTabIdBeforeNewTab != null &&
         _activeTabs.any((t) => t.id == _lastTabIdBeforeNewTab);
+    final hasLiveParentTab = !_activeTab.isHome &&
+        _activeTab.parentTabId != null &&
+        (_activeTab.parentIsPrivate ? _privateTabs : _normalTabs)
+            .any((t) => t.id == _activeTab.parentTabId);
     final baseCanHandleBack = _isFullScreen ||
         _isAppFullScreen ||
+        _isFindInPageVisible ||
         _activeTab.canGoBack ||
-        !_activeTab.isHome ||
+        hasLiveParentTab ||
         canReturnFromNewTab;
     final isCurrentBookmarked = BookmarksService.instance.isBookmarked(_activeTab.url);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -229,6 +234,9 @@ mixin _BrowserViewMixin on
                                     _isAddressBarFocused = focused;
                                     if (focused) _setChromeVisible(true);
                                   },
+                                  onTapOverrideWithOffset: (topOffset) => unawaited(
+                                    _openSearchOverlay(fromHome: _activeTab.isHome, initialTopOffset: topOffset),
+                                  ),
                                 ),
                               ),
                               ValueListenableBuilder<double?>(
@@ -314,6 +322,9 @@ mixin _BrowserViewMixin on
                                 _isAddressBarFocused = focused;
                                 if (focused) _setChromeVisible(true);
                               },
+                              onOpenSearchOverlayWithOffset: (topOffset) => unawaited(
+                                _openSearchOverlay(fromHome: _activeTab.isHome, initialTopOffset: topOffset),
+                              ),
                               onNewTab: () => _newTab(_isPrivateMode, false),
                               tabCount: _activeTabs.where((t) => !t.isHome).length,
                               onOpenTabs: _openTabsSheet,
@@ -409,10 +420,13 @@ mixin _BrowserViewMixin on
               _setFullScreen(false);
             } else if (_isAppFullScreen) {
               _toggleAppFullScreen();
+            } else if (_isFindInPageVisible) {
+              setState(() => _isFindInPageVisible = false);
+              unawaited(_activeTab.controller.clearFindInPage());
             } else if (_activeTab.canGoBack) {
               _activeTab.controller.goBack();
-            } else if (!_activeTab.isHome) {
-              _loadHome();
+            } else if (hasLiveParentTab) {
+              _closeTab(_activeTab.id, _activeTab.isPrivate, true);
             } else if (_lastTabIdBeforeNewTab != null) {
               final targetId = _lastTabIdBeforeNewTab!;
               _lastTabIdBeforeNewTab = null;

@@ -103,6 +103,7 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
               url: t.url,
               title: t.title,
               lastAccessedAtMs: t.lastAccessedAtMs,
+              isDesktopMode: t.isDesktopMode,
             ),
       ],
       activeTabUrl: _isPrivateMode || _activeTab.isHome || !UrlHelper.isDisplayableWebUrl(_activeTab.url) ? null : _activeTab.url,
@@ -181,6 +182,26 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
   }
 
   Future<void> _promptDownload(String url) async => BrowserShortcutHelper.promptDownload(context, url);
+
+  Future<String?> _invokeVoiceSearch() async {
+    try {
+      final spoken = await _channel.invokeMethod<String>('startVoiceSearch');
+      final query = spoken?.trim() ?? '';
+      return query.isEmpty ? null : query;
+    } on PlatformException catch (e) {
+      if (!mounted) return null;
+      if (e.code == 'UNAVAILABLE') {
+        _showToast('Voice search is not available on this device', icon: PhosphorIcons.microphoneSlash);
+      } else {
+        _showToast('Could not start voice search', icon: PhosphorIcons.microphoneSlash);
+      }
+      return null;
+    } catch (_) {
+      if (!mounted) return null;
+      _showToast('Could not start voice search', icon: PhosphorIcons.microphoneSlash);
+      return null;
+    }
+  }
 
   void _pruneTabViewCache() {
     final liveIds = <String>{

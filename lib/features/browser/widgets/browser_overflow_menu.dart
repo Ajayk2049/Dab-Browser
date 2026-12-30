@@ -495,7 +495,7 @@ class _BrowserMenuCard extends StatelessWidget {
                 Divider(height: 1, thickness: 1, color: dividerColor),
                 _buildItem(BrowserMenuAction.newTab),
                 _buildItem(BrowserMenuAction.newPrivateTab),
-                _buildItem(BrowserMenuAction.findInPage),
+                _buildItem(BrowserMenuAction.findInPage, enabled: !isHome),
                 if (!isHome) _buildItem(BrowserMenuAction.desktopMode),
                 _buildItem(BrowserMenuAction.fullScreen),
                 if (!isHome) ...[

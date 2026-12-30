@@ -220,8 +220,32 @@ internal object GeckoTabSessionDelegates {
                     mapOf("url" to uri, "title" to tab.currentTitle.ifEmpty { "Media Stream" }, "type" to getMediaType(lower))
                 )
             }
-            s.loadUri(uri)
-            return null
+            val newTabId = GeckoSessionManager.generateNativeTabId()
+            // GeckoView requires onNewSession to return an unopened GeckoSession;
+            // it opens the session itself so window.opener stays intact.
+            val child = GeckoSessionManager.ensureSession(
+                tabId = newTabId,
+                isPrivate = tab.isPrivateMode,
+                isDesktopMode = tab.isDesktopMode,
+                fontSizeFactor = 1.0f,
+                initialUrl = null,
+                openImmediately = false,
+            ) ?: return null
+            if (isDisplayableLocation(uri, uri)) {
+                child.onNavigationStarted(uri)
+            }
+            GeckoSessionManager.invokeFlutter(
+                "onNewTabRequested",
+                mapOf(
+                    "tabId" to newTabId,
+                    "parentTabId" to tab.tabId,
+                    "parentIsPrivate" to tab.isPrivateMode,
+                    "url" to uri,
+                    "isPrivate" to tab.isPrivateMode,
+                    "isDesktopMode" to tab.isDesktopMode,
+                )
+            )
+            return GeckoResult.fromValue(child.session)
         }
 
         override fun onLoadError(s: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
@@ -268,6 +292,13 @@ internal object GeckoTabSessionDelegates {
             tab.currentTitle = title ?: ""
             BrowserMediaCoordinator.onTabTitleChanged(s, tab.currentTitle)
             tab.invokeFlutter("onTitleChange", mapOf("title" to tab.currentTitle))
+        }
+
+        override fun onCloseRequest(s: GeckoSession) {
+            GeckoSessionManager.invokeFlutter(
+                "onCloseTabRequested",
+                mapOf("tabId" to tab.tabId)
+            )
         }
 
         override fun onFullScreen(s: GeckoSession, fullScreen: Boolean) {

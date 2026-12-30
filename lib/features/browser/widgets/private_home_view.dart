@@ -40,7 +40,7 @@ class PrivateHomeView extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: border, width: 1.5),
                   ),
-                  child: const Icon(PhosphorIcons.eyeglasses, size: 36, color: Color(0xFFE2E8F0)),
+                  child: const Icon(PhosphorIcons.detective, size: 36, color: Color(0xFFE2E8F0)),
                 ),
                 const SizedBox(height: AppSpacing.x4),
                 Text(

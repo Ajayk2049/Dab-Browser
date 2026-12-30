@@ -76,17 +76,42 @@ enum SearchEngine {
     }
   }
 
-  String buildSearchUrl(String query, {String? customQueryUrl}) {
+  String buildSearchUrl(
+    String query, {
+    String? customQueryUrl,
+    String? safeSearchMode,
+  }) {
     final encoded = Uri.encodeComponent(query.trim());
+    final mode = safeSearchMode?.toLowerCase();
     switch (this) {
       case SearchEngine.duckDuckGo:
-        return 'https://duckduckgo.com/?q=$encoded';
+        final kp = switch (mode) {
+          'strict' => '&kp=1',
+          'off' => '&kp=-2',
+          _ => '&kp=-1',
+        };
+        return 'https://duckduckgo.com/?q=$encoded$kp';
       case SearchEngine.google:
-        return 'https://www.google.com/search?q=$encoded';
+        final safe = switch (mode) {
+          'strict' => '&safe=active',
+          'off' => '&safe=off',
+          _ => '',
+        };
+        return 'https://www.google.com/search?q=$encoded$safe';
       case SearchEngine.bing:
-        return 'https://www.bing.com/search?q=$encoded';
+        final adlt = switch (mode) {
+          'strict' => '&adlt=strict',
+          'off' => '&adlt=off',
+          _ => '&adlt=moderate',
+        };
+        return 'https://www.bing.com/search?q=$encoded$adlt';
       case SearchEngine.brave:
-        return 'https://search.brave.com/search?q=$encoded';
+        final ss = switch (mode) {
+          'strict' => '&safesearch=strict',
+          'off' => '&safesearch=off',
+          _ => '&safesearch=moderate',
+        };
+        return 'https://search.brave.com/search?q=$encoded$ss';
       case SearchEngine.startpage:
         return 'https://www.startpage.com/sp/search?query=$encoded';
       case SearchEngine.custom:

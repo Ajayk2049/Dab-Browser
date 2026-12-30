@@ -9,12 +9,14 @@ class TabPersistenceRecord {
   final String url;
   final String title;
   final int lastAccessedAtMs;
+  final bool isDesktopMode;
 
   const TabPersistenceRecord({
     required this.id,
     required this.url,
     required this.title,
     this.lastAccessedAtMs = 0,
+    this.isDesktopMode = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -22,6 +24,7 @@ class TabPersistenceRecord {
         'url': url,
         'title': title,
         'lastAccessedAtMs': lastAccessedAtMs,
+        if (isDesktopMode) 'isDesktopMode': true,
       };
 
   factory TabPersistenceRecord.fromJson(Map<String, dynamic> json, {int? fallbackTimestampMs}) {
@@ -34,6 +37,7 @@ class TabPersistenceRecord {
       url: json['url'] as String? ?? '',
       title: json['title'] as String? ?? '',
       lastAccessedAtMs: ts,
+      isDesktopMode: json['isDesktopMode'] as bool? ?? false,
     );
   }
 }

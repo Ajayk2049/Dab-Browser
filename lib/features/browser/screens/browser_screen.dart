@@ -17,6 +17,7 @@ import '../models/search_engine.dart';
 import '../services/bookmarks_service.dart';
 import '../services/media_sniffer_service.dart';
 import '../services/quick_links_service.dart';
+import '../services/recent_searches_service.dart';
 import '../services/tab_persistence_service.dart';
 import '../services/youtube_grabber_service.dart';
 import '../utils/platform_view_rendering.dart';
@@ -27,6 +28,7 @@ import '../widgets/browser_context_menu_sheet.dart';
 import '../widgets/browser_error_view.dart';
 import '../widgets/browser_home_view.dart';
 import '../widgets/browser_overflow_menu.dart';
+import '../widgets/browser_search_overlay.dart';
 import '../widgets/browser_shortcut_helper.dart';
 import '../widgets/browser_tab_viewport.dart';
 import '../widgets/browser_toast.dart';
@@ -126,6 +128,10 @@ class _BrowserScreenState extends State<BrowserScreen>
     });
     unawaited(_consumePendingExternalUrl());
     unawaited(_consumePendingShortcutAction());
+    GeckoBrowserHostBridge.setSessionEventHandler(
+      onNewTabRequested: _handleNativeNewTabRequested,
+      onCloseTabRequested: _handleNativeCloseTabRequested,
+    );
     _genericMediaSub = MediaSnifferService.instance.genericStream.listen(_onGenericSniffedMedia);
     _removedMediaSub = MediaSnifferService.instance.removedUrlStream.listen(_onRemovedSniffedUrl);
     _youtubeMediaSub = MediaSnifferService.instance.stream.listen(_onSniffedMedia);
@@ -147,6 +153,7 @@ class _BrowserScreenState extends State<BrowserScreen>
     _youtubeMediaSub?.cancel();
     _removedMediaSub?.cancel();
     _channel.setMethodCallHandler(null);
+    GeckoBrowserHostBridge.setSessionEventHandler();
     if (_isFullScreen || _isAppFullScreen) {
       unawaited(_setSystemImmersive(false));
       SystemChrome.setPreferredOrientations(const []);

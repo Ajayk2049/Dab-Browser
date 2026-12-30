@@ -66,6 +66,8 @@ class BrowserTabSession {
     required this.controller,
     required this.url,
     this.isPrivate = false,
+    this.parentTabId,
+    this.parentIsPrivate = false,
     int? lastAccessedAtMs,
   })  : requestedUrl = UrlHelper.isDisplayableWebUrl(url) ? url : '',
         lastAccessedAtMs = lastAccessedAtMs ?? DateTime.now().millisecondsSinceEpoch;
@@ -73,6 +75,11 @@ class BrowserTabSession {
   final String id;
   final GeckoBrowserController controller;
   final bool isPrivate;
+
+  /// Parent tab that spawned this tab via "Open in new tab" (or similar).
+  /// Back-pressing on this tab's initial page closes it and returns here.
+  String? parentTabId;
+  bool parentIsPrivate;
 
   /// Last user-intended destination. Kept across errors, blank commits and
   /// external-scheme prompts so retries always target the right page.
@@ -101,7 +108,7 @@ class BrowserTabSession {
     if (internalTitle != null) {
       computedTitle = internalTitle;
     } else if (isHome) {
-      computedTitle = 'Explore & Discover';
+      computedTitle = isPrivate ? 'Private Tab' : 'Home';
     } else if (title.trim().isNotEmpty && title.trim().toLowerCase() != 'home') {
       computedTitle = title.trim();
     } else {

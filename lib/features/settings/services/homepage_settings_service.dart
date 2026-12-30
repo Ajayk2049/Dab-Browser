@@ -28,7 +28,7 @@ enum StartupMode {
   String get subtitle {
     switch (this) {
       case StartupMode.homepage:
-        return 'Open Explore & Discover on launch';
+        return 'Open the start page on launch';
       case StartupMode.continueLast:
         return 'Restore the last tab you were viewing';
       case StartupMode.google:

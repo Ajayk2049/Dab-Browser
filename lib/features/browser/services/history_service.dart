@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import '../models/history_item.dart';
 import '../utils/storage_persistence_helper.dart';
+import 'recent_searches_service.dart';
 
 /// Real persistent storage service for browser history.
 /// Saves visited pages, supports full wipe and individual item deletion.
@@ -150,6 +151,7 @@ class HistoryService extends ChangeNotifier {
   Future<void> clearHistory({Duration? timeRangeDuration}) async {
     if (timeRangeDuration == null) {
       _items.clear();
+      unawaited(RecentSearchesService.instance.clearAll());
     } else {
       final cutoff = DateTime.now().subtract(timeRangeDuration);
       _items.removeWhere((item) => item.timestamp.isAfter(cutoff));

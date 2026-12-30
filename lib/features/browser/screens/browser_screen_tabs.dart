@@ -47,6 +47,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     await Future.wait([
       HomepageSettingsService.instance.init(),
       TabSettingsService.instance.init(),
+      RecentSearchesService.instance.init(),
     ]);
     final autoCloseDays = TabSettingsService.instance.settings.autoClosePeriod.days;
     final snapshot = await TabPersistenceService.instance.loadSession(
@@ -64,7 +65,9 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
           controller: GeckoBrowserController(),
           url: rec.url,
           lastAccessedAtMs: rec.lastAccessedAtMs,
-        )..title = rec.title;
+        )
+          ..title = rec.title
+          ..isDesktopMode = rec.isDesktopMode;
         _normalTabs.add(tab);
         restoredTabs.add(tab);
       }
@@ -166,13 +169,75 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     _setChromeVisible(true);
     if (focusAddressBar) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _urlFocusNode.requestFocus();
+        if (mounted) {
+          unawaited(_openSearchOverlayFromNewTab());
+        }
       });
     }
   }
 
-  void _openInNewTab(String url, {bool? isPrivate, bool? isDesktopMode}) {
-    if (url.trim().isEmpty) return;
+  Future<void> _openSearchOverlayFromNewTab() async {
+    final result = await BrowserSearchOverlay.show(
+      context,
+      initialText: '',
+      isHome: true,
+      isPrivate: _isPrivateMode,
+      initialEngine: _selectedEngine,
+      onVoiceSearch: _invokeVoiceSearch,
+    );
+    if (!mounted || result == null || result.trim().isEmpty) return;
+    final trimmed = result.trim();
+    final lower = trimmed.toLowerCase();
+    final customUrl = SearchEngineSettingsService.instance.settings.customEngineUrl;
+    final safeSearch = SearchEngineSettingsService.instance.settings.safeSearchMode;
+    final resolvedUrl = UrlHelper.resolveInput(
+      trimmed,
+      _selectedEngine,
+      customQueryUrl: customUrl,
+      safeSearchMode: safeSearch,
+    );
+    if (resolvedUrl.isEmpty) return;
+    final isDirectUrl = lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('file://') ||
+        lower.startsWith('about:') ||
+        resolvedUrl == 'http://$trimmed' ||
+        resolvedUrl == 'https://$trimmed';
+    if (!isDirectUrl && !_isPrivateMode) {
+      unawaited(RecentSearchesService.instance.recordSearch(trimmed));
+    }
+    if (UrlHelper.isDownloadable(resolvedUrl)) {
+      unawaited(_promptDownload(resolvedUrl));
+      return;
+    }
+    if (Uri.tryParse(resolvedUrl) == null) return;
+    unawaited(_activeTab.controller.loadUrl(resolvedUrl));
+    setState(() {
+      _activeTab
+        ..isLoaded = true
+        ..error = null
+        ..pageError = null
+        ..url = resolvedUrl
+        ..requestedUrl = resolvedUrl
+        ..lastAccessedAtMs = DateTime.now().millisecondsSinceEpoch;
+      _urlController.text = resolvedUrl;
+      _detectedMedia.clear();
+    });
+    _setChromeVisible(true);
+    if (!_isPrivateMode) _persistTabs();
+  }
+
+  void _handleNativeNewTabRequested(Map<String, dynamic> payload) {
+    final tabId = (payload['tabId'] as String? ?? '').trim();
+    final url = (payload['url'] as String? ?? '').trim();
+    if (tabId.isEmpty || url.isEmpty) return;
+    final parentTabId = payload['parentTabId'] as String?;
+    final parentIsPrivate = payload['parentIsPrivate'] as bool? ?? _isPrivateMode;
+    final isPrivate = payload['isPrivate'] as bool? ?? parentIsPrivate;
+    final isDesktopMode = payload['isDesktopMode'] as bool? ?? _isTabletViewport();
+    final allExisting = [..._normalTabs, ..._privateTabs];
+    if (allExisting.any((t) => t.id == tabId)) return;
+
     if (_isFindInPageVisible) {
       _isFindInPageVisible = false;
       _activeTab.controller.clearFindInPage();
@@ -180,22 +245,97 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     final oldTab = _activeTab;
     _lastCheckedVideoId = null;
     _lastTabIdBeforeNewTab = null;
-    final priv = isPrivate ?? _isPrivateMode;
+
+    final tab = BrowserTabSession(
+      id: tabId,
+      controller: GeckoBrowserController(),
+      url: url,
+      isPrivate: isPrivate,
+      parentTabId: parentTabId,
+      parentIsPrivate: parentIsPrivate,
+    )
+      ..isDesktopMode = isDesktopMode
+      ..isLoaded = true;
+
     setState(() {
-      _updatePrivateMode(priv);
-      final tab = _createTab(url, priv, isDesktopMode, oldTab.id)..isLoaded = true;
+      _updatePrivateMode(isPrivate);
+      final pool = isPrivate ? _privateTabs : _normalTabs;
+      final afterIdx = parentTabId == null ? -1 : pool.indexWhere((t) => t.id == parentTabId);
+      if (afterIdx >= 0 && afterIdx < pool.length - 1) {
+        pool.insert(afterIdx + 1, tab);
+      } else {
+        pool.add(tab);
+      }
+      if (isPrivate) _notifyPrivateCount();
       _activeTabId = tab.id;
       _urlController.text = url;
       _detectedMedia.clear();
     });
     _syncLoadProgress();
     _syncChromeMetrics(force: true);
-    if (oldTab.id != _activeTab.id && !oldTab.isHome) oldTab.controller.setActive(false);
+    if (oldTab.id != tab.id && !oldTab.isHome) oldTab.controller.setActive(false);
     _setChromeVisible(true);
+    if (!isPrivate) _persistTabs();
+  }
+
+  void _handleNativeCloseTabRequested(String tabId) {
+    final normMatch = _normalTabs.any((t) => t.id == tabId);
+    final privMatch = _privateTabs.any((t) => t.id == tabId);
+    if (!normMatch && !privMatch) return;
+    _closeTab(tabId, privMatch, true);
+  }
+
+  void _openInNewTab(
+    String url, {
+    bool? isPrivate,
+    bool? isDesktopMode,
+    String? parentTabId,
+    bool? parentIsPrivate,
+    bool switchToTab = true,
+  }) {
+    if (url.trim().isEmpty) return;
+    if (switchToTab && _isFindInPageVisible) {
+      _isFindInPageVisible = false;
+      _activeTab.controller.clearFindInPage();
+    }
+    final oldTab = _activeTab;
+    if (switchToTab) {
+      _lastCheckedVideoId = null;
+      _lastTabIdBeforeNewTab = null;
+    }
+    final priv = isPrivate ?? _isPrivateMode;
+    late BrowserTabSession createdTab;
+    setState(() {
+      if (switchToTab) _updatePrivateMode(priv);
+      createdTab = _createTab(url, priv, isDesktopMode, oldTab.id)
+        ..isLoaded = switchToTab
+        ..parentTabId = parentTabId
+        ..parentIsPrivate = parentIsPrivate ?? oldTab.isPrivate;
+      if (switchToTab) {
+        _activeTabId = createdTab.id;
+        _urlController.text = url;
+        _detectedMedia.clear();
+      }
+    });
+    if (switchToTab) {
+      _syncLoadProgress();
+      _syncChromeMetrics(force: true);
+      if (oldTab.id != createdTab.id && !oldTab.isHome) oldTab.controller.setActive(false);
+      _setChromeVisible(true);
+    } else if (mounted) {
+      BrowserToast.show(
+        context,
+        message: priv ? 'Opened in private tab' : 'Opened in new tab',
+        icon: priv ? PhosphorIcons.detective : PhosphorIcons.tabs,
+        actionLabel: 'Switch',
+        duration: const Duration(seconds: 3),
+        onAction: () => _selectTab(createdTab.id, priv),
+      );
+    }
     if (!priv) _persistTabs();
   }
 
-  void _closeTab(String id, [bool? isPrivate]) {
+  void _closeTab(String id, [bool? isPrivate, bool silent = false]) {
     _lastCheckedVideoId = null;
     RecentlyClosedTab? closedRecord;
     final wasActiveClose = id == _activeTabId;
@@ -205,7 +345,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       final idx = pool.indexWhere((t) => t.id == id);
       if (idx < 0) return;
       final closed = pool.removeAt(idx);
-      if (!priv && !closed.isHome && closed.url.isNotEmpty) {
+      if (!silent && !priv && !closed.isHome && closed.url.isNotEmpty) {
         closedRecord = RecentlyClosedTab(
           url: closed.url,
           title: closed.title,
@@ -213,7 +353,14 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         );
       }
       if (priv) _notifyPrivateCount();
-      if (priv && pool.isEmpty && _isPrivateMode) {
+      final parentPool = closed.parentIsPrivate ? _privateTabs : _normalTabs;
+      final hasLiveParent = wasActiveClose &&
+          closed.parentTabId != null &&
+          parentPool.any((t) => t.id == closed.parentTabId);
+      if (hasLiveParent) {
+        _updatePrivateMode(closed.parentIsPrivate);
+        _activeTabId = closed.parentTabId!;
+      } else if (priv && pool.isEmpty && _isPrivateMode) {
         // Closing the last private tab leaves private mode.
         _updatePrivateMode(false);
         if (_normalTabs.isEmpty) _createTab();

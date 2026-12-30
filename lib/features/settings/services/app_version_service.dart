@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../../browser/utils/storage_persistence_helper.dart';
 import 'app_update_installer.dart';
 import 'update_cache.dart';
 
@@ -102,7 +104,8 @@ class AppVersionService extends ChangeNotifier {
   static const String _defaultRef = 'HEAD';
   static const Duration _cacheTtl = Duration(minutes: 10);
   static const Duration _networkTimeout = Duration(seconds: 8);
-  static const Duration defaultBackgroundCheckDelay = Duration(seconds: 90);
+  static const Duration defaultBackgroundCheckDelay = Duration(seconds: 15);
+  static const String _pendingUpdateFile = 'pending_update.json';
 
   AppVersionInfo? _cached;
   DateTime? _cachedAt;
@@ -110,9 +113,71 @@ class AppVersionService extends ChangeNotifier {
   Timer? _backgroundTimer;
   bool _backgroundScheduled = false;
   bool _isChecking = false;
+  bool _hydrated = false;
 
   AppVersionInfo? get latestInfo => _cached;
   bool get isChecking => _isChecking;
+
+  /// Restores any previously discovered update from disk so the red dot shows
+  /// immediately on cold launch, and clears it once the installed build catches up.
+  Future<void> hydratePersistedUpdate() async {
+    if (_hydrated || (_cached?.updateAvailable ?? false)) return;
+    _hydrated = true;
+    try {
+      final raw = await StoragePersistenceHelper.readInternalOnly(_pendingUpdateFile);
+      if (raw == null || raw.trim().isEmpty) return;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final latestVersion = (map['latestVersion'] as String? ?? '').trim();
+      final latestBuild = (map['latestBuild'] as num?)?.toInt();
+      if (latestVersion.isEmpty) {
+        await StoragePersistenceHelper.writeInternalOnly(_pendingUpdateFile, '');
+        return;
+      }
+
+      final (versionName, buildNumber, supportedAbis, packageName) =
+          await _readInstalledVersion();
+      if (versionName.isEmpty) return;
+
+      final comparison = _compareVersions(latestVersion, versionName);
+      final stillNewer = comparison > 0 ||
+          (comparison == 0 && latestBuild != null && latestBuild > buildNumber);
+      if (!stillNewer) {
+        await StoragePersistenceHelper.writeInternalOnly(_pendingUpdateFile, '');
+        return;
+      }
+
+      if (_cached?.updateAvailable ?? false) return;
+      _cached = AppVersionInfo(
+        versionName: versionName,
+        buildNumber: buildNumber,
+        supportedAbis: supportedAbis,
+        packageName: packageName,
+        latestVersion: latestVersion,
+        latestBuild: latestBuild,
+        updateAvailable: true,
+        releaseNotes: map['releaseNotes'] as String?,
+        releasePageUrl: map['releasePageUrl'] as String?,
+      );
+      _cachedAt = DateTime.now();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistUpdateState(AppVersionInfo info) async {
+    try {
+      if (info.updateAvailable && (info.latestVersion?.isNotEmpty ?? false)) {
+        final payload = jsonEncode({
+          'latestVersion': info.latestVersion,
+          'latestBuild': info.latestBuild,
+          'releaseNotes': info.releaseNotes,
+          'releasePageUrl': info.releasePageUrl,
+        });
+        await StoragePersistenceHelper.writeInternalOnly(_pendingUpdateFile, payload);
+      } else if (!info.latestCheckFailed) {
+        await StoragePersistenceHelper.writeInternalOnly(_pendingUpdateFile, '');
+      }
+    } catch (_) {}
+  }
 
   /// Schedules a single low-priority background check after app startup so
   /// cold-start rendering on low-powered devices stays unaffected.
@@ -122,6 +187,9 @@ class AppVersionService extends ChangeNotifier {
   }) {
     if (_backgroundScheduled || (_cached?.updateAvailable ?? false)) return;
     _backgroundScheduled = true;
+    if (loader == null) {
+      unawaited(hydratePersistedUpdate());
+    }
     _backgroundTimer?.cancel();
     _backgroundTimer = Timer(delay, () async {
       _backgroundTimer = null;
@@ -141,6 +209,7 @@ class AppVersionService extends ChangeNotifier {
     _cachedAt = null;
     _pending = null;
     _isChecking = false;
+    _hydrated = false;
   }
 
   Future<AppVersionInfo> load({bool forceRefresh = false, void Function(AppVersionInfo installed)? onInstalled}) {
@@ -207,6 +276,7 @@ class AppVersionService extends ChangeNotifier {
       if (!info.latestCheckFailed) {
         _backgroundTimer?.cancel();
         _backgroundTimer = null;
+        unawaited(_persistUpdateState(info));
         unawaited(_cleanupUpdateCache(info, matchedAsset));
       }
       return info;

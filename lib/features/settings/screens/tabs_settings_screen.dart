@@ -25,11 +25,31 @@ class TabsSettingsScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: TabSettingsService.instance,
         builder: (context, _) {
-          final current = TabSettingsService.instance.settings.autoClosePeriod;
+          final settings = TabSettingsService.instance.settings;
+          final current = settings.autoClosePeriod;
+          final behavior = settings.openInNewTabBehavior;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 32.0),
             children: [
+              _buildSectionHeader('OPEN IN NEW TAB', headerColor),
+              SettingsGroupCard(
+                items: [
+                  for (final option in OpenInNewTabBehavior.values)
+                    SettingsRowItem(
+                      icon: option == OpenInNewTabBehavior.switchToTab
+                          ? PhosphorIcons.arrowSquareOut
+                          : PhosphorIcons.stack,
+                      title: option.label,
+                      subtitle: option.subtitle,
+                      trailing: _buildRadio(behavior == option, isDark),
+                      onTap: () => TabSettingsService.instance.updateSettings(
+                        (s) => s.copyWith(openInNewTabBehavior: option),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20.0),
               _buildSectionHeader('AUTO-CLOSE INACTIVE TABS', headerColor),
               SettingsGroupCard(
                 items: [

@@ -50,6 +50,13 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 60));
       expect(calls, 1);
     });
+
+    test('defaultBackgroundCheckDelay is 15 seconds', () {
+      expect(
+        AppVersionService.defaultBackgroundCheckDelay,
+        const Duration(seconds: 15),
+      );
+    });
   });
 
   group('AppUpdateScreen', () {

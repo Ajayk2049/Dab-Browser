@@ -10,6 +10,33 @@ class GeckoBrowserHostBridge {
   static int? _hostViewId;
   static String? attachedTabId;
 
+  static void setSessionEventHandler({
+    void Function(Map<String, dynamic> payload)? onNewTabRequested,
+    void Function(String tabId)? onCloseTabRequested,
+  }) {
+    if (onNewTabRequested == null && onCloseTabRequested == null) {
+      _sessionsChannel.setMethodCallHandler(null);
+      return;
+    }
+    _sessionsChannel.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'onNewTabRequested':
+          final args = call.arguments;
+          if (args is Map) {
+            onNewTabRequested?.call(Map<String, dynamic>.from(args));
+          }
+          break;
+        case 'onCloseTabRequested':
+          final args = call.arguments;
+          if (args is Map) {
+            final tabId = args['tabId'] as String? ?? '';
+            if (tabId.isNotEmpty) onCloseTabRequested?.call(tabId);
+          }
+          break;
+      }
+    });
+  }
+
   static void attachHost(int viewId) {
     _hostViewId = viewId;
     _hostChannel = MethodChannel('com.dab/geckoview_$viewId');

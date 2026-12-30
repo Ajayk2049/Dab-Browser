@@ -26,6 +26,7 @@ class GeckoTabSession(
     initialDesktopMode: Boolean,
     initialFontFactor: Float,
     initialUrl: String?,
+    openImmediately: Boolean = true,
 ) : MethodChannel.MethodCallHandler {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -68,6 +69,7 @@ class GeckoTabSession(
         private set
 
     private var previousInsecureSetting: Int? = null
+    private var snifferAttached: Boolean = false
     private val resetInsecureBypassRunnable = Runnable { restoreInsecureSetting() }
     @Volatile private var disposed: Boolean = false
 
@@ -75,15 +77,18 @@ class GeckoTabSession(
         channel.setMethodCallHandler(this)
         runtime = GeckoRuntimeProvider.get(appContext)
         applyDesktopModeSettings()
-        session.open(runtime!!)
-        ExtensionManager.attachSession(session)
+        if (openImmediately) {
+            session.open(runtime!!)
+            ExtensionManager.attachSession(session)
+            snifferAttached = true
+        }
         session.setActive(false)
         session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
         currentActivity()?.let { GeckoTabSessionDelegates.bindActivityDelegates(this, it) }
         GeckoTabSessionDelegates.attachSessionDelegates(this, appContext)
         applyFontSizeFactor(initialFontFactor)
 
-        if (!initialUrl.isNullOrEmpty()) {
+        if (openImmediately && !initialUrl.isNullOrEmpty()) {
             if (GeckoTabSessionDelegates.isDisplayableWebUrl(initialUrl)) requestedUrl = initialUrl
             loadInProgress = true
             session.loadUri(initialUrl)
@@ -106,6 +111,12 @@ class GeckoTabSession(
         lastActiveAtMs = System.currentTimeMillis()
         updateActivity(activity)
         wrapPrivateAutofillDelegate(host.geckoContext)
+        if (!snifferAttached && session.isOpen) {
+            try {
+                ExtensionManager.attachSession(session)
+                snifferAttached = true
+            } catch (_: Throwable) {}
+        }
     }
 
     fun wrapPrivateAutofillDelegate(context: Context) {

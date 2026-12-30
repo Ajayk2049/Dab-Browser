@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -747,6 +748,28 @@ class MainActivity : FlutterActivity() {
                 }
                 "exportExtensionPrefs" -> {
                     result.success(BackupFileHelper.exportExtensionPrefs(applicationContext))
+                }
+                "startVoiceSearch" -> {
+                    val voiceIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Search Dab Browser")
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    }
+                    var completed = false
+                    val launched = launchActivityForResult(this, voiceIntent) { resultCode, data ->
+                        if (completed) return@launchActivityForResult
+                        completed = true
+                        if (resultCode == RESULT_OK) {
+                            val matches = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                            val query = matches?.firstOrNull()?.trim()
+                            result.success(query?.takeIf { it.isNotEmpty() })
+                        } else {
+                            result.success(null)
+                        }
+                    }
+                    if (!launched) {
+                        result.error("UNAVAILABLE", "Voice search is not available on this device", null)
+                    }
                 }
                 "importExtensionPrefs" -> {
                     val prefs = call.argument<Map<*, *>>("prefs") ?: emptyMap<String, Any?>()

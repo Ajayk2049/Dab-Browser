@@ -5,14 +5,33 @@ mixin _BrowserNavigationMixin
     on _BrowserCoreMixin, _BrowserChromeMixin, _BrowserTabsMixin, State<BrowserScreen> {
   void _handleSubmit(String rawInput) {
     if (rawInput == _homeUrl || rawInput == 'dab.app/home' || rawInput.trim().isEmpty) return _loadHome();
+    final trimmed = rawInput.trim();
+    final lower = trimmed.toLowerCase();
     final customUrl = SearchEngineSettingsService.instance.settings.customEngineUrl;
-    final resolvedUrl = UrlHelper.resolveInput(rawInput, _selectedEngine, customQueryUrl: customUrl);
+    final safeSearch = SearchEngineSettingsService.instance.settings.safeSearchMode;
+    final resolvedUrl = UrlHelper.resolveInput(
+      rawInput,
+      _selectedEngine,
+      customQueryUrl: customUrl,
+      safeSearchMode: safeSearch,
+    );
     if (resolvedUrl.isEmpty) return;
     if (UrlHelper.isDownloadable(resolvedUrl)) {
       _promptDownload(resolvedUrl);
       return;
     }
     if (Uri.tryParse(resolvedUrl) == null) return;
+    final isDirectUrl = lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('file://') ||
+        lower.startsWith('about:') ||
+        lower.startsWith('chrome://') ||
+        lower.startsWith('view-source:') ||
+        resolvedUrl == 'http://$trimmed' ||
+        resolvedUrl == 'https://$trimmed';
+    if (!isDirectUrl && !_isPrivateMode) {
+      unawaited(RecentSearchesService.instance.recordSearch(trimmed));
+    }
     _activeTab.controller.loadUrl(resolvedUrl);
     _lastCheckedVideoId = null;
     setState(() {
@@ -40,7 +59,8 @@ mixin _BrowserNavigationMixin
         ..error = null
         ..pageError = null
         ..isLoading = false
-        ..canGoForward = false;
+        ..canGoForward = false
+        ..parentTabId = null;
       _urlController.text = '';
       _detectedMedia.clear();
       if (!_isPrivateMode) _persistTabs();
@@ -52,12 +72,25 @@ mixin _BrowserNavigationMixin
   Future<void> _showContextMenu(BrowserContextElement element) async {
     final action = await BrowserContextMenuSheet.show(context, element: element, isPrivateMode: _isPrivateMode);
     if (!mounted || action == null) return;
+    final switchToTab = TabSettingsService.instance.settings.openInNewTabBehavior ==
+        OpenInNewTabBehavior.switchToTab;
     switch (action) {
       case BrowserContextAction.openInNewTab:
-        _openInNewTab(element.linkUri);
+        _openInNewTab(
+          element.linkUri,
+          parentTabId: _activeTab.id,
+          parentIsPrivate: _activeTab.isPrivate,
+          switchToTab: switchToTab,
+        );
         break;
       case BrowserContextAction.openInPrivateTab:
-        _openInNewTab(element.linkUri, isPrivate: true);
+        _openInNewTab(
+          element.linkUri,
+          isPrivate: true,
+          parentTabId: _activeTab.id,
+          parentIsPrivate: _activeTab.isPrivate,
+          switchToTab: switchToTab,
+        );
         break;
       case BrowserContextAction.copyLinkAddress:
         await Clipboard.setData(ClipboardData(text: element.linkUri));
@@ -74,7 +107,12 @@ mixin _BrowserNavigationMixin
         BrowserShortcutHelper.sharePage(element.linkUri, element.displayTitle);
         break;
       case BrowserContextAction.openMediaInNewTab:
-        _openInNewTab(element.srcUri);
+        _openInNewTab(
+          element.srcUri,
+          parentTabId: _activeTab.id,
+          parentIsPrivate: _activeTab.isPrivate,
+          switchToTab: switchToTab,
+        );
         break;
       case BrowserContextAction.saveMedia:
         unawaited(_promptDownload(element.srcUri));
@@ -294,4 +332,36 @@ mixin _BrowserNavigationMixin
   void _toggleBookmark() => BrowserShortcutHelper.toggleBookmark(context, _activeTab);
   void _sharePage() => BrowserShortcutHelper.sharePage(_activeTab.url, _activeTab.title);
   void _openPageSecurity() => PageSecuritySheet.show(context, url: _activeTab.url, title: _activeTab.title);
+
+  Future<void> _startVoiceSearch() async {
+    final query = await _invokeVoiceSearch();
+    if (!mounted || query == null) return;
+    _handleSubmit(query);
+  }
+
+  Future<void> _openSearchOverlay({
+    required bool fromHome,
+    double initialTopOffset = 0,
+  }) async {
+    final shouldPause = !_activeTab.isHome && !_activeTab.isInternalPage;
+    if (shouldPause) {
+      unawaited(_activeTab.controller.setRoutePaused(true));
+    }
+    final result = await BrowserSearchOverlay.show(
+      context,
+      initialText: fromHome ? '' : _urlController.text,
+      isHome: fromHome,
+      isPrivate: _isPrivateMode,
+      initialEngine: _selectedEngine,
+      initialTopOffset: initialTopOffset,
+      initialScale: fromHome ? 0.96 : 0.94,
+      onVoiceSearch: _invokeVoiceSearch,
+    );
+    if (mounted && shouldPause && !_activeTab.isHome) {
+      unawaited(_activeTab.controller.setRoutePaused(false));
+    }
+    if (mounted && result != null && result.trim().isNotEmpty) {
+      _handleSubmit(result);
+    }
+  }
 }

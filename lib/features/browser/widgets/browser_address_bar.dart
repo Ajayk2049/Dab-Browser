@@ -28,6 +28,8 @@ class BrowserAddressBar extends StatefulWidget {
   final bool isHome;
   final bool isPrivate;
   final ValueChanged<bool>? onFocusChanged;
+  final VoidCallback? onTapOverride;
+  final ValueChanged<double>? onTapOverrideWithOffset;
   final EdgeInsetsGeometry? padding;
 
   const BrowserAddressBar({
@@ -46,6 +48,8 @@ class BrowserAddressBar extends StatefulWidget {
     this.isHome = false,
     this.isPrivate = false,
     this.onFocusChanged,
+    this.onTapOverride,
+    this.onTapOverrideWithOffset,
     this.padding,
   });
 
@@ -300,6 +304,9 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
                           key: _textFieldKey,
                           controller: widget.controller,
                           focusNode: _focusNode,
+                          readOnly: widget.onTapOverride != null || widget.onTapOverrideWithOffset != null,
+                          showCursor: widget.onTapOverride == null && widget.onTapOverrideWithOffset == null,
+                          enableInteractiveSelection: widget.onTapOverride == null && widget.onTapOverrideWithOffset == null,
                           // The toolbar is an overlay outside the address-bar
                           // TapRegion. Join the same group so tapping Copy/Cut/
                           // Share does not trigger onTapOutside (which would
@@ -319,6 +326,23 @@ class _BrowserAddressBarState extends State<BrowserAddressBar> {
                           textAlign: hasFocus ? TextAlign.start : TextAlign.center,
                           textAlignVertical: TextAlignVertical.center,
                           onTap: () {
+                            if (widget.onTapOverrideWithOffset != null) {
+                              _focusNode.unfocus();
+                              var topOffset = 0.0;
+                              final box = context.findRenderObject() as RenderBox?;
+                              if (box != null && box.hasSize) {
+                                final topPadding = MediaQuery.paddingOf(context).top;
+                                final boxY = box.localToGlobal(Offset.zero).dy;
+                                topOffset = boxY - topPadding - AppSpacing.x3;
+                              }
+                              widget.onTapOverrideWithOffset!(topOffset);
+                              return;
+                            }
+                            if (widget.onTapOverride != null) {
+                              _focusNode.unfocus();
+                              widget.onTapOverride!();
+                              return;
+                            }
                             if (_pendingSelectAll && !widget.isHome && widget.controller.text.isNotEmpty) {
                               _pendingSelectAll = false;
                               WidgetsBinding.instance.addPostFrameCallback((_) => _selectAllIfFocused());
