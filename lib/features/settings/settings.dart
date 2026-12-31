@@ -1,5 +1,6 @@
 export 'models/appearance_settings_model.dart';
 export 'models/backup_models.dart';
+export 'screens/about_app_screen.dart';
 export 'screens/app_links_settings_screen.dart';
 export 'screens/app_update_screen.dart';
 export 'screens/backup_restore_screen.dart';

@@ -15,6 +15,7 @@ import '../services/tab_settings_service.dart';
 import '../widgets/settings_app_bar.dart';
 import '../widgets/settings_group_card.dart';
 import '../widgets/settings_two_pane_layout.dart';
+import 'about_app_screen.dart';
 import 'app_update_screen.dart';
 
 /// Redesigned Settings screen matching Figma mockups (Light 426 / Dark 319).
@@ -119,6 +120,17 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         ? await context.push<String>('/settings/update', extra: info)
         : await Navigator.of(context).push<String>(
             MaterialPageRoute(builder: (_) => AppUpdateScreen(initialInfo: info)),
+          );
+    if (mounted && fallbackUrl != null && fallbackUrl.isNotEmpty) {
+      context.pop(fallbackUrl);
+    }
+  }
+
+  Future<void> _openAboutAppPage() async {
+    final fallbackUrl = GoRouter.maybeOf(context) != null
+        ? await context.push<String>('/settings/about')
+        : await Navigator.of(context).push<String>(
+            MaterialPageRoute(builder: (_) => const AboutAppScreen()),
           );
     if (mounted && fallbackUrl != null && fallbackUrl.isNotEmpty) {
       context.pop(fallbackUrl);
@@ -364,10 +376,12 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                     trailing: _buildAboutBadge(isDark),
                     onTap: _onAboutRowTap,
                   ),
-                  const SettingsRowItem(
+                  SettingsRowItem(
                     icon: PhosphorIcons.user,
                     title: 'Made By Ajay',
-                    subtitle: 'Built with Flutter & Mozilla GeckoView',
+                    subtitle: 'About Dab Browser & features',
+                    trailing: _buildChevron(isDark),
+                    onTap: _openAboutAppPage,
                   ),
                   SettingsRowItem(
                     icon: PhosphorIcons.githubLogo,

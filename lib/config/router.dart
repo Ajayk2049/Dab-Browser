@@ -141,6 +141,11 @@ final appRouter = GoRouter(
       builder: (context, state) => _safeSubRoute(context, const BackupRestoreScreen()),
     ),
     GoRoute(
+      path: '/settings/about',
+      name: 'about_app',
+      builder: (context, state) => _safeSubRoute(context, const AboutAppScreen()),
+    ),
+    GoRoute(
       path: '/settings/update',
       name: 'app_update',
       builder: (context, state) => _safeSubRoute(
