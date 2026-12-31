@@ -55,6 +55,7 @@ class GeckoBrowserHostBridge {
     required bool isDesktopMode,
     required double fontSizeFactor,
     required String initialUrl,
+    String? persistKey,
   }) async {
     try {
       await _sessionsChannel.invokeMethod('ensureSession', {
@@ -63,7 +64,21 @@ class GeckoBrowserHostBridge {
         'isDesktopMode': isDesktopMode,
         'fontSizeFactor': fontSizeFactor,
         'initialUrl': initialUrl,
+        if (!isPrivate && persistKey != null && persistKey.isNotEmpty) 'persistKey': persistKey,
       });
+    } catch (_) {}
+  }
+
+  static Future<void> deleteSessionState(String persistKey) async {
+    if (persistKey.isEmpty) return;
+    try {
+      await _sessionsChannel.invokeMethod('deleteSessionState', {'persistKey': persistKey});
+    } catch (_) {}
+  }
+
+  static Future<void> pruneSessionStates(List<String> keepKeys) async {
+    try {
+      await _sessionsChannel.invokeMethod('pruneSessionStates', {'keepKeys': keepKeys});
     } catch (_) {}
   }
 

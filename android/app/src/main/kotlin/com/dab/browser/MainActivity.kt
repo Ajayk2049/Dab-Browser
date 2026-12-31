@@ -858,6 +858,7 @@ class MainActivity : FlutterActivity() {
             window.decorView.invalidate()
         }
         super.onPause()
+        GeckoSessionManager.flushAllPendingSessionStates()
         Log.d("NavPerf", "MainActivity.onPause")
         BrowserMediaCoordinator.onActivityPaused()
     }

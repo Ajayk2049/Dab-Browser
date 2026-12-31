@@ -59,6 +59,7 @@ class BrowserTabViewport extends StatelessWidget {
       key: ValueKey(tab.id),
       child: GeckoBrowserView(
         tabId: tab.id,
+        persistKey: tab.isPrivate ? null : tab.persistKey,
         initialUrl: tab.requestedUrl.isNotEmpty ? tab.requestedUrl : tab.url,
         controller: tab.controller,
         isPrivate: tab.isPrivate,

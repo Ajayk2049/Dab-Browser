@@ -27,6 +27,7 @@ class GeckoTabSession(
     initialFontFactor: Float,
     initialUrl: String?,
     openImmediately: Boolean = true,
+    val persistKey: String? = null,
 ) : MethodChannel.MethodCallHandler {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -70,6 +71,8 @@ class GeckoTabSession(
 
     private var previousInsecureSetting: Int? = null
     private var snifferAttached: Boolean = false
+    private var pendingPersistState: GeckoSession.SessionState? = null
+    private val persistStateRunnable = Runnable { flushPendingSessionState() }
     private val resetInsecureBypassRunnable = Runnable { restoreInsecureSetting() }
     @Volatile private var disposed: Boolean = false
 
@@ -90,8 +93,19 @@ class GeckoTabSession(
 
         if (openImmediately && !initialUrl.isNullOrEmpty()) {
             if (GeckoTabSessionDelegates.isDisplayableWebUrl(initialUrl)) requestedUrl = initialUrl
-            loadInProgress = true
-            session.loadUri(initialUrl)
+            val restored = if (!isPrivateMode && !persistKey.isNullOrBlank()) {
+                SessionStateStore.load(appContext, persistKey)
+            } else {
+                null
+            }
+            if (restored != null) {
+                savedSessionState = restored
+                loadInProgress = true
+                session.restoreState(restored)
+            } else {
+                loadInProgress = true
+                session.loadUri(initialUrl)
+            }
         }
     }
 
@@ -103,6 +117,28 @@ class GeckoTabSession(
             activityRef = WeakReference(activity)
             GeckoTabSessionDelegates.bindActivityDelegates(this, activity)
         }
+    }
+
+    fun schedulePersistSessionState(state: GeckoSession.SessionState) {
+        if (disposed || isPrivateMode || persistKey.isNullOrBlank()) return
+        pendingPersistState = state
+        mainHandler.removeCallbacks(persistStateRunnable)
+        mainHandler.postDelayed(persistStateRunnable, 600L)
+    }
+
+    fun flushPendingSessionState() {
+        mainHandler.removeCallbacks(persistStateRunnable)
+        val state = pendingPersistState ?: return
+        pendingPersistState = null
+        val key = persistKey ?: return
+        if (!disposed && !isPrivateMode && key.isNotBlank()) {
+            SessionStateStore.saveAsync(appContext, key, state)
+        }
+    }
+
+    fun cancelPendingPersist() {
+        mainHandler.removeCallbacks(persistStateRunnable)
+        pendingPersistState = null
     }
 
     fun onAttachedToHost(host: GeckoPlatformView, activity: Activity?) {
@@ -438,6 +474,7 @@ class GeckoTabSession(
 
     fun dispose() {
         disposed = true
+        cancelPendingPersist()
         onDetachedFromHost()
         channel.setMethodCallHandler(null)
         restoreInsecureSetting()

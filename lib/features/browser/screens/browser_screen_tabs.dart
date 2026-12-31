@@ -62,6 +62,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         if (!UrlHelper.isDisplayableWebUrl(rec.url)) continue;
         final tab = BrowserTabSession(
           id: _nextTabId(),
+          persistKey: rec.id.isNotEmpty ? rec.id : null,
           controller: GeckoBrowserController(),
           url: rec.url,
           lastAccessedAtMs: rec.lastAccessedAtMs,
@@ -71,6 +72,11 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         _normalTabs.add(tab);
         restoredTabs.add(tab);
       }
+      unawaited(
+        GeckoBrowserHostBridge.pruneSessionStates([
+          for (final t in restoredTabs) t.persistKey,
+        ]),
+      );
 
       if (!hasExternalOrUserTab) {
         final hs = HomepageSettingsService.instance.settings;
@@ -345,6 +351,9 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
       final idx = pool.indexWhere((t) => t.id == id);
       if (idx < 0) return;
       final closed = pool.removeAt(idx);
+      if (!priv && !closed.isHome) {
+        unawaited(GeckoBrowserHostBridge.deleteSessionState(closed.persistKey));
+      }
       if (!silent && !priv && !closed.isHome && closed.url.isNotEmpty) {
         closedRecord = RecentlyClosedTab(
           url: closed.url,
@@ -420,6 +429,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     _lastCheckedVideoId = null;
     setState(() {
       _normalTabs.clear();
+      unawaited(GeckoBrowserHostBridge.pruneSessionStates(const []));
       if (!_isPrivateMode) {
         _activeTabId = _createTab().id;
         _activeTab.isLoaded = true;

@@ -99,7 +99,7 @@ mixin _BrowserCoreMixin on State<BrowserScreen> {
         for (final t in _normalTabs)
           if (!t.isHome && UrlHelper.isDisplayableWebUrl(t.url))
             TabPersistenceRecord(
-              id: t.id,
+              id: t.persistKey,
               url: t.url,
               title: t.title,
               lastAccessedAtMs: t.lastAccessedAtMs,

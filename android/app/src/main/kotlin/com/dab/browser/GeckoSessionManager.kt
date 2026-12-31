@@ -105,6 +105,7 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
         fontSizeFactor: Float,
         initialUrl: String?,
         openImmediately: Boolean = true,
+        persistKey: String? = null,
     ): GeckoTabSession? {
         sessions[tabId]?.let { return it }
         val ctx = appContext ?: return null
@@ -118,10 +119,19 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
             initialFontFactor = fontSizeFactor,
             initialUrl = initialUrl,
             openImmediately = openImmediately,
+            persistKey = if (isPrivate) null else persistKey,
         )
         sessions[tabId] = created
         trimBackgroundTabs()
         return created
+    }
+
+    fun flushAllPendingSessionStates() {
+        for (s in sessions.values) {
+            try {
+                s.flushPendingSessionState()
+            } catch (_: Throwable) {}
+        }
     }
 
     fun liveBackgroundTabBudget(context: Context): Int {
@@ -239,7 +249,25 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
                 val isDesktopMode = call.argument<Boolean>("isDesktopMode") ?: false
                 val fontFactor = (call.argument<Number>("fontSizeFactor"))?.toFloat() ?: 1.0f
                 val initialUrl = call.argument<String>("initialUrl")
-                ensureSession(tabId, isPrivate, isDesktopMode, fontFactor, initialUrl)
+                val persistKey = call.argument<String>("persistKey")
+                ensureSession(tabId, isPrivate, isDesktopMode, fontFactor, initialUrl, persistKey = persistKey)
+                result.success(true)
+            }
+            "deleteSessionState" -> {
+                val key = call.argument<String>("persistKey") ?: ""
+                val ctx = appContext
+                if (ctx != null && key.isNotEmpty()) {
+                    SessionStateStore.deleteAsync(ctx, key)
+                }
+                result.success(true)
+            }
+            "pruneSessionStates" -> {
+                val rawKeys = call.argument<List<*>>("keepKeys") ?: emptyList<Any?>()
+                val keepKeys = rawKeys.filterIsInstance<String>().toSet()
+                val ctx = appContext
+                if (ctx != null) {
+                    SessionStateStore.pruneExceptAsync(ctx, keepKeys)
+                }
                 result.success(true)
             }
             "closeSession" -> {

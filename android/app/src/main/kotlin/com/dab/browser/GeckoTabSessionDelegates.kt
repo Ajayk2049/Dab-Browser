@@ -230,6 +230,7 @@ internal object GeckoTabSessionDelegates {
                 fontSizeFactor = 1.0f,
                 initialUrl = null,
                 openImmediately = false,
+                persistKey = if (tab.isPrivateMode) null else newTabId,
             ) ?: return null
             if (isDisplayableLocation(uri, uri)) {
                 child.onNavigationStarted(uri)
@@ -284,6 +285,7 @@ internal object GeckoTabSessionDelegates {
 
         override fun onSessionStateChange(s: GeckoSession, sessionState: GeckoSession.SessionState) {
             tab.savedSessionState = sessionState
+            tab.schedulePersistSessionState(sessionState)
         }
     }
 

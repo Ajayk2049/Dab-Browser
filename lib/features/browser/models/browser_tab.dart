@@ -66,13 +66,18 @@ class BrowserTabSession {
     required this.controller,
     required this.url,
     this.isPrivate = false,
+    String? persistKey,
     this.parentTabId,
     this.parentIsPrivate = false,
     int? lastAccessedAtMs,
-  })  : requestedUrl = UrlHelper.isDisplayableWebUrl(url) ? url : '',
+  })  : persistKey = (persistKey != null && persistKey.isNotEmpty) ? persistKey : id,
+        requestedUrl = UrlHelper.isDisplayableWebUrl(url) ? url : '',
         lastAccessedAtMs = lastAccessedAtMs ?? DateTime.now().millisecondsSinceEpoch;
 
   final String id;
+  /// Stable key across cold restarts used for per-tab SessionState storage.
+  /// Separate from [id] so ephemeral runtime tab IDs still prevent ghosting.
+  final String persistKey;
   final GeckoBrowserController controller;
   final bool isPrivate;
 

@@ -13,6 +13,7 @@ export 'gecko_browser_host.dart';
 /// a separate [PlatformView] per tab.
 class GeckoBrowserView extends StatefulWidget {
   final String tabId;
+  final String? persistKey;
   final String initialUrl;
   final GeckoBrowserController controller;
   final bool isPrivate;
@@ -39,6 +40,7 @@ class GeckoBrowserView extends StatefulWidget {
   const GeckoBrowserView({
     super.key,
     required this.tabId,
+    this.persistKey,
     required this.initialUrl,
     required this.controller,
     this.isPrivate = false,
@@ -92,6 +94,7 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
       isDesktopMode: widget.isDesktopMode,
       fontSizeFactor: AppearanceSettingsService.instance.fontSizeFactor,
       initialUrl: widget.initialUrl,
+      persistKey: widget.isPrivate ? null : widget.persistKey,
     ).then((_) {
       if (mounted && widget.isActive) {
         GeckoBrowserHostBridge.attachTab(widget.tabId);
