@@ -375,9 +375,18 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
           _activeTabId = pool[idx < pool.length ? idx : pool.length - 1].id;
         }
       }
-      _urlController.text = _activeTab.isHome ? '' : _activeTab.url;
+      final newActive = _activeTab;
+      final wasAlreadyLoaded = newActive.isLoaded;
+      newActive
+        ..isLoaded = true
+        ..lastAccessedAtMs = DateTime.now().millisecondsSinceEpoch;
+      _urlController.text = newActive.isHome ? '' : newActive.url;
       _detectedMedia.clear();
       if (!priv) _persistTabs();
+      if (!wasAlreadyLoaded) {
+        // Newly promoted tab will attach itself once GeckoBrowserView finishes ensureSession.
+        _tabViewCache.remove(newActive.id);
+      }
     });
     _syncLoadProgress();
     _syncChromeMetrics(force: true);
