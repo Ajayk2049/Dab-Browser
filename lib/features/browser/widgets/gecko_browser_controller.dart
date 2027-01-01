@@ -56,6 +56,7 @@ class GeckoBrowserHostBridge {
     required double fontSizeFactor,
     required String initialUrl,
     String? persistKey,
+    bool restoreSavedState = false,
   }) async {
     try {
       await _sessionsChannel.invokeMethod('ensureSession', {
@@ -65,6 +66,7 @@ class GeckoBrowserHostBridge {
         'fontSizeFactor': fontSizeFactor,
         'initialUrl': initialUrl,
         if (!isPrivate && persistKey != null && persistKey.isNotEmpty) 'persistKey': persistKey,
+        if (!isPrivate && restoreSavedState) 'restoreSavedState': true,
       });
     } catch (_) {}
   }
@@ -174,6 +176,9 @@ class GeckoBrowserController {
 
   Future<void> proceedInsecure(String url) async =>
       _sessionChannel?.invokeMethod('proceedInsecure', {'url': url});
+
+  Future<void> restoreCommittedUrl(String url) async =>
+      _sessionChannel?.invokeMethod('restoreCommittedUrl', {'url': url});
 
   Future<void> goBack() async => _sessionChannel?.invokeMethod('goBack');
   Future<void> goForward() async => _sessionChannel?.invokeMethod('goForward');

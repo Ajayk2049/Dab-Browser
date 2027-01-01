@@ -14,6 +14,7 @@ export 'gecko_browser_host.dart';
 class GeckoBrowserView extends StatefulWidget {
   final String tabId;
   final String? persistKey;
+  final bool restoreSavedState;
   final String initialUrl;
   final GeckoBrowserController controller;
   final bool isPrivate;
@@ -41,6 +42,7 @@ class GeckoBrowserView extends StatefulWidget {
     super.key,
     required this.tabId,
     this.persistKey,
+    this.restoreSavedState = false,
     required this.initialUrl,
     required this.controller,
     this.isPrivate = false,
@@ -95,6 +97,7 @@ class _GeckoBrowserViewState extends State<GeckoBrowserView> {
       fontSizeFactor: AppearanceSettingsService.instance.fontSizeFactor,
       initialUrl: widget.initialUrl,
       persistKey: widget.isPrivate ? null : widget.persistKey,
+      restoreSavedState: !widget.isPrivate && widget.restoreSavedState,
     ).then((_) {
       if (mounted && widget.isActive) {
         GeckoBrowserHostBridge.attachTab(widget.tabId);

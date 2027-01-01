@@ -73,6 +73,7 @@ class MediaSnifferService {
   final Map<String, Map<String, GenericSniffedMedia>> _previewsByPage = {};
   final Map<String, Set<String>> _previewUrlKeysByPage = {};
   final Map<String, Set<String>> _knownVariantUrlsByPage = {};
+  final Map<String, Set<String>> _dismissedKeysByPage = {};
   final Set<String> _inspectedPlaylists = {};
   final StreamController<GenericSniffedMedia> _genericCtrl = StreamController<GenericSniffedMedia>.broadcast();
   final StreamController<String> _removedCtrl = StreamController<String>.broadcast();
@@ -84,6 +85,36 @@ class MediaSnifferService {
     final h = u.indexOf('#');
     final cut = (i >= 0 && h >= 0) ? (i < h ? i : h) : (i >= 0 ? i : h);
     return cut >= 0 ? u.substring(0, cut) : u;
+  }
+
+  static String mediaItemKey(DetectedMedia item) {
+    if (item.videoId != null && item.videoItag != null) {
+      return 'yt::${item.videoId}::${item.videoItag}';
+    }
+    return '${stripQuery(item.url)}::${item.type.toLowerCase()}::${item.quality ?? ''}';
+  }
+
+  /// Marks a grabbed item as already sent to the download list for [pageUrl]
+  /// so it disappears from the grabber until the page is refreshed.
+  void markDismissed(String pageUrl, DetectedMedia item) {
+    if (pageUrl.isEmpty) return;
+    final key = pageKey(pageUrl);
+    _dismissedKeysByPage.putIfAbsent(key, () => {}).add(mediaItemKey(item));
+    if (_dismissedKeysByPage.length > 32) {
+      _dismissedKeysByPage.remove(_dismissedKeysByPage.keys.first);
+    }
+  }
+
+  bool isDismissed(String pageUrl, DetectedMedia item) {
+    if (pageUrl.isEmpty) return false;
+    return _dismissedKeysByPage[pageKey(pageUrl)]?.contains(mediaItemKey(item)) ?? false;
+  }
+
+  /// Clears dismissed grabber items for [pageUrl] when the user refreshes the
+  /// page so the new grab shows all available downloads again.
+  void clearDismissedForPage(String pageUrl) {
+    if (pageUrl.isEmpty) return;
+    _dismissedKeysByPage.remove(pageKey(pageUrl));
   }
 
   /// Preserves query parameters (e.g. `?v=...`, `?viewkey=...`) while stripping `#fragment`.
@@ -355,10 +386,12 @@ class MediaSnifferService {
   List<DetectedMedia> _buildFromStore(Map<String, Map<String, GenericSniffedMedia>> store, String activeUrl, {String pageTitle = ''}) {
     if (activeUrl.isEmpty || YoutubeGrabberService.isYouTubeUrl(activeUrl)) return const [];
     final targetKey = pageKey(activeUrl);
+    final dismissed = _dismissedKeysByPage[targetKey];
     final activeHost = Uri.tryParse(activeUrl)?.host.toLowerCase() ?? '';
     final out = <String, DetectedMedia>{};
     for (final entry in store.entries) {
       for (final g in entry.value.values) {
+        if (dismissed != null && dismissed.contains(g.dedupKey)) continue;
         final originHost = Uri.tryParse(g.originUrl)?.host.toLowerCase() ?? '';
         final matchesExactPage = entry.key == targetKey || (g.pageUrl.isNotEmpty && pageKey(g.pageUrl) == targetKey);
         final matchesHostFallback = g.pageUrl.isEmpty && activeHost.isNotEmpty && originHost == activeHost;

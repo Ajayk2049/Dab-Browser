@@ -35,7 +35,7 @@ class DownloadEngine(
     fun start(forceRestart: Boolean = false) {
         if (!forceRestart && task.status == DownloadStatus.DOWNLOADING) { Log.d("DLREFRESH", "start() early return hit for ${task.id}"); return }
         if (forceRestart) singleConnectionMode = false
-        isPaused.set(false); isCanceled.set(false); markActiveStarted(); task.status = DownloadStatus.CONNECTING; onProgressUpdate(task)
+        isPaused.set(false); isCanceled.set(false); markActiveStarted(); task.status = DownloadStatus.CONNECTING; task.statusDetail = null; onProgressUpdate(task)
         Log.d("DLREFRESH", "start() launching job for ${task.id} (force=$forceRestart)")
         downloadJob = scope.launch {
             try {
@@ -63,9 +63,9 @@ class DownloadEngine(
                 }
             } catch (_: CancellationException) {} catch (e: LinkExpiredException) {
                 Log.w("DLREFRESH", "engine: emitted LINK_EXPIRED for ${task.id}")
-                commitActiveElapsed(); task.status = DownloadStatus.LINK_EXPIRED; task.errorMessage = "LINK_EXPIRED"; task.speedBytesPerSec = 0L; onSaveSegments?.invoke(task.snapshotSegments()); onProgressUpdate(task)
+                commitActiveElapsed(); task.status = DownloadStatus.LINK_EXPIRED; task.statusDetail = null; task.errorMessage = "LINK_EXPIRED"; task.speedBytesPerSec = 0L; onSaveSegments?.invoke(task.snapshotSegments()); onProgressUpdate(task)
             } catch (e: Exception) {
-                commitActiveElapsed(); task.status = DownloadStatus.FAILED; val msg = e.message ?: "Download failed"
+                commitActiveElapsed(); task.status = DownloadStatus.FAILED; task.statusDetail = null; val msg = e.message ?: "Download failed"
                 task.errorMessage = if (msg.contains("403") || msg.contains("410")) "Download link expired — refresh link" else msg
                 task.speedBytesPerSec = 0L; onProgressUpdate(task)
             }
@@ -86,9 +86,9 @@ class DownloadEngine(
         task.status = DownloadStatus.CONNECTING
         onProgressUpdate(task)
     }
-    fun pause() { isPaused.set(true); downloadJob?.cancel(); commitActiveElapsed(); task.status = DownloadStatus.PAUSED; task.speedBytesPerSec = 0L; onSaveSegments?.invoke(task.snapshotSegments()); onProgressUpdate(task) }
+    fun pause() { isPaused.set(true); downloadJob?.cancel(); commitActiveElapsed(); task.status = DownloadStatus.PAUSED; task.statusDetail = null; task.speedBytesPerSec = 0L; onSaveSegments?.invoke(task.snapshotSegments()); onProgressUpdate(task) }
     fun cancel() {
-        isCanceled.set(true); downloadJob?.cancel(); commitActiveElapsed(); task.status = DownloadStatus.CANCELED; task.speedBytesPerSec = 0L
+        isCanceled.set(true); downloadJob?.cancel(); commitActiveElapsed(); task.status = DownloadStatus.CANCELED; task.statusDetail = null; task.speedBytesPerSec = 0L
         try {
             File("${task.destinationPath}.part").delete()
             File("${task.destinationPath}.audio.part").delete()
@@ -104,7 +104,7 @@ class DownloadEngine(
             try {
                 val ok = PlaylistDownloadHelper.download(task, extraHeaders, isPaused, isCanceled) { onProgressUpdate(task) }
                 if (ok && !isPaused.get() && !isCanceled.get()) {
-                    commitActiveElapsed(); task.status = DownloadStatus.COMPLETED; task.speedBytesPerSec = 0L; onProgressUpdate(task)
+                    commitActiveElapsed(); task.status = DownloadStatus.COMPLETED; task.statusDetail = null; task.speedBytesPerSec = 0L; onProgressUpdate(task)
                 }
             } finally { speedTracker.cancel() }
             return@withContext
@@ -119,7 +119,7 @@ class DownloadEngine(
                     try {
                         val ok = PlaylistDownloadHelper.download(task, extraHeaders, isPaused, isCanceled) { onProgressUpdate(task) }
                         if (ok && !isPaused.get() && !isCanceled.get()) {
-                            commitActiveElapsed(); task.status = DownloadStatus.COMPLETED; task.speedBytesPerSec = 0L; onProgressUpdate(task)
+                            commitActiveElapsed(); task.status = DownloadStatus.COMPLETED; task.statusDetail = null; task.speedBytesPerSec = 0L; onProgressUpdate(task)
                         }
                     } finally { speedTracker.cancel() }
                     return@withContext
@@ -222,7 +222,10 @@ class DownloadEngine(
                 synchronized(raf) { try { raf.close() } catch (_: Exception) {} }
                 if (audioPart != null) {
                     if (!audioOk) throw Exception("Failed to download audio track")
-                    task.speedBytesPerSec = 0L; onProgressUpdate(task)
+                    task.status = DownloadStatus.FINALIZING
+                    task.statusDetail = "Merging audio & video..."
+                    task.speedBytesPerSec = 0L
+                    onProgressUpdate(task)
                     val mux = MediaMuxerHelper.mux(partFile, audioPart, destFile)
                     if (!mux.success) throw Exception("Hardware muxing failed: ${mux.reason}")
                     try { partFile.delete(); audioPart.delete() } catch (_: Exception) {}
@@ -230,7 +233,7 @@ class DownloadEngine(
                     if (destFile.exists()) destFile.delete(); partFile.renameTo(destFile)
                 }
                 if (task.totalBytes <= 0) task.totalBytes = task.downloadedBytes
-                commitActiveElapsed(); task.status = DownloadStatus.COMPLETED; task.speedBytesPerSec = 0L; onProgressUpdate(task)
+                commitActiveElapsed(); task.status = DownloadStatus.COMPLETED; task.statusDetail = null; task.speedBytesPerSec = 0L; onProgressUpdate(task)
             }
         } finally {
             speedTracker.cancel(); activeJobs.forEach { it.cancel() }; activeJobs.joinAll()

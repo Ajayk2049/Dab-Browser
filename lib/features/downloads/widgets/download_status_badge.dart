@@ -112,6 +112,23 @@ class DownloadCardProgressBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (task.status == DownloadStatus.finalizing) {
+      return Container(
+        width: double.infinity,
+        height: 14,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: trackColor,
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: trackBorder, width: 1),
+        ),
+        child: LinearProgressIndicator(
+          backgroundColor: Colors.transparent,
+          color: fillColor,
+          minHeight: 14,
+        ),
+      );
+    }
     final isTor = task.isTorrent || task.url.startsWith('magnet:?') || task.destinationPath.endsWith('.torrent');
     if (isTor) return _track(task.progress.clamp(0.0, 1.0), 14);
     final chunks = task.getChunks(8);

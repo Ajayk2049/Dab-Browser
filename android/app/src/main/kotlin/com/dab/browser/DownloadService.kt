@@ -50,8 +50,8 @@ class DownloadService : Service() {
 
         /** Counts every download type (HTTP, torrent, direct stream) against the limit. */
         fun activeDownloadCount(): Int =
-            activeEngines.values.count { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } +
-                activeTorrentEngines.values.count { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } +
+            activeEngines.values.count { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.FINALIZING) } +
+                activeTorrentEngines.values.count { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.FINALIZING) } +
                 activeDirectStreamTasks.size
 
         fun publishDirectTask(task: DownloadTask) {
@@ -70,7 +70,7 @@ class DownloadService : Service() {
 
         fun dispatchProgress(task: DownloadTask, isStateChange: Boolean = false, db: DownloadDatabase? = null, onUpdateNotification: ((DownloadTask) -> Unit)? = null) {
             val now = System.currentTimeMillis(); val lastTime = lastEmitTimes[task.id] ?: 0L
-            val isCritical = isStateChange || task.status in listOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED, DownloadStatus.PAUSED, DownloadStatus.CANCELED, DownloadStatus.QUEUED, DownloadStatus.LINK_EXPIRED, DownloadStatus.CONNECTING)
+            val isCritical = isStateChange || task.status in listOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED, DownloadStatus.PAUSED, DownloadStatus.CANCELED, DownloadStatus.QUEUED, DownloadStatus.LINK_EXPIRED, DownloadStatus.CONNECTING, DownloadStatus.FINALIZING)
             if (isCritical || (now - lastTime) >= THROTTLE_INTERVAL_MS) {
                 lastEmitTimes[task.id] = now
                 // Foreground notifications are expensive on older devices;
@@ -147,8 +147,8 @@ class DownloadService : Service() {
     }
 
     private fun hasActiveWork(): Boolean =
-        activeEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
-            activeTorrentEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING) } ||
+        activeEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.FINALIZING) } ||
+            activeTorrentEngines.values.any { it.task.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.FINALIZING) } ||
             activeDirectStreamTasks.isNotEmpty() ||
             taskQueue.isNotEmpty()
 
@@ -185,7 +185,7 @@ class DownloadService : Service() {
 
     private fun loadSavedTasks(database: DownloadDatabase) {
         for (t in database.loadAllTasks()) {
-            if (t.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.QUEUED)) { t.status = DownloadStatus.PAUSED; database.upsertTask(t) }
+            if (t.status in listOf(DownloadStatus.DOWNLOADING, DownloadStatus.CONNECTING, DownloadStatus.FINALIZING, DownloadStatus.QUEUED)) { t.status = DownloadStatus.PAUSED; t.statusDetail = null; database.upsertTask(t) }
             allTasks[t.id] = t
         }
     }
@@ -620,12 +620,27 @@ class DownloadService : Service() {
             if (!isForegroundActive) ensureForegroundStarted()
             val pct = (task.progress * 100).toInt()
             val mb = String.format(Locale.US, "%.2f", task.speedBytesPerSec / 1048576.0)
-            val isActive = task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.CONNECTING
-            val statusText = if (task.status == DownloadStatus.DOWNLOADING) "$pct% • $mb MB/s" else task.status.name
+            val isFinalizing = task.status == DownloadStatus.FINALIZING
+            val isActive = task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.CONNECTING || isFinalizing
+            val statusText = when (task.status) {
+                DownloadStatus.DOWNLOADING -> "$pct% • $mb MB/s"
+                DownloadStatus.FINALIZING -> task.statusDetail?.takeIf { it.isNotBlank() } ?: "Finalizing file..."
+                DownloadStatus.FAILED -> task.errorMessage?.takeIf { it.isNotBlank() } ?: "Download failed"
+                DownloadStatus.COMPLETED -> "Download complete"
+                else -> task.status.name
+            }
             val paused = task.status == DownloadStatus.PAUSED
             notificationManager.notify(
                 NOTIFICATION_ID,
-                buildNotification(File(task.destinationPath).name, statusText, 100, pct, ongoing = isActive, paused = paused),
+                buildNotification(
+                    File(task.destinationPath).name,
+                    statusText,
+                    max = if (isFinalizing) 0 else 100,
+                    progress = if (isFinalizing) 0 else pct,
+                    ongoing = isActive,
+                    paused = paused,
+                    showActions = !isFinalizing,
+                ),
             )
         } catch (_: Exception) {}
     }
@@ -637,6 +652,7 @@ class DownloadService : Service() {
         progress: Int,
         ongoing: Boolean = max > 0 && progress < max,
         paused: Boolean = false,
+        showActions: Boolean = true,
     ): Notification {
         val openPi = PendingIntent.getActivity(
             this,
@@ -655,7 +671,7 @@ class DownloadService : Service() {
             .setProgress(max, progress, ongoing && max == 0)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-        if (ongoing) {
+        if (showActions && ongoing) {
             val pausePi = PendingIntent.getService(
                 this,
                 1101,
@@ -663,7 +679,7 @@ class DownloadService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             builder.addAction(0, "Pause", pausePi)
-        } else if (paused) {
+        } else if (showActions && paused) {
             val resumePi = PendingIntent.getService(
                 this,
                 1102,
@@ -672,7 +688,7 @@ class DownloadService : Service() {
             )
             builder.addAction(0, "Resume", resumePi)
         }
-        if (ongoing || paused) {
+        if (showActions && (ongoing || paused)) {
             val cancelPi = PendingIntent.getService(
                 this,
                 1103,

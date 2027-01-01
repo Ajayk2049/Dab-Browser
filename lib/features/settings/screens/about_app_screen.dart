@@ -8,16 +8,51 @@ import '../widgets/settings_group_card.dart';
 /// User-friendly About page ("Made By Ajay") summarizing what Dab Browser
 /// does, privacy highlights, permissions, good-to-know limits, and credits
 /// — without screenshots, diagrams, or developer build instructions.
-class AboutAppScreen extends StatelessWidget {
+class AboutAppScreen extends StatefulWidget {
   const AboutAppScreen({super.key});
 
+  @override
+  State<AboutAppScreen> createState() => _AboutAppScreenState();
+}
+
+class _AboutAppScreenState extends State<AboutAppScreen> {
   static const String _repoUrl = 'https://github.com/Ajayk2049/Dab-Browser';
   static const String _readmeUrl = 'https://github.com/Ajayk2049/Dab-Browser#readme';
 
+  String? _expandedId;
+
+  void _toggleExpanded(String id) {
+    setState(() {
+      _expandedId = _expandedId == id ? null : id;
+    });
+  }
+
+  void _collapseExpanded() {
+    if (_expandedId != null) {
+      setState(() => _expandedId = null);
+    }
+  }
+
   void _openUrl(BuildContext context, String url) {
+    _collapseExpanded();
     if (GoRouter.maybeOf(context) != null && Navigator.of(context).canPop()) {
       context.pop(url);
     }
+  }
+
+  SettingsRowItem _infoRow({
+    required String id,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return SettingsRowItem(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      isExpanded: _expandedId == id,
+      onTap: () => _toggleExpanded(id),
+    );
   }
 
   @override
@@ -37,170 +72,193 @@ class AboutAppScreen extends StatelessWidget {
         showSearch: false,
         onBack: () => Navigator.of(context).maybePop(),
       ),
-      body: ListenableBuilder(
-        listenable: AppVersionService.instance,
-        builder: (context, _) {
-          final versionLabel =
-              AppVersionService.instance.latestInfo?.shortInstalledLabel;
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _collapseExpanded,
+        child: ListenableBuilder(
+          listenable: AppVersionService.instance,
+          builder: (context, _) {
+            final versionLabel =
+                AppVersionService.instance.latestInfo?.shortInstalledLabel;
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 32.0),
-            children: [
-              _buildHeroCard(
-                isDark: isDark,
-                cardBg: cardBg,
-                borderColor: borderColor,
-                textPrimary: textPrimary,
-                textSecondary: textSecondary,
-                versionLabel: versionLabel,
-              ),
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 32.0),
+              children: [
+                _buildHeroCard(
+                  isDark: isDark,
+                  cardBg: cardBg,
+                  borderColor: borderColor,
+                  textPrimary: textPrimary,
+                  textSecondary: textSecondary,
+                  versionLabel: versionLabel,
+                ),
 
-              const SizedBox(height: 22.0),
-              _buildSectionHeader('FEATURES', headerColor),
-              const SettingsGroupCard(
-                items: [
-                  SettingsRowItem(
-                    icon: PhosphorIcons.globe,
-                    title: 'Fast GeckoView Browser',
-                    subtitle: 'Mozilla engine with smooth tabs, desktop mode, find in page, and background audio/video playback',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.magnifyingGlass,
-                    title: 'Start Page & Voice Search',
-                    subtitle: 'Time-of-day greeting, quick shortcuts, voice search, engine switcher, SafeSearch, and recent searches',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.downloadSimple,
-                    title: 'Multi-Threaded Downloads',
-                    subtitle: 'Up to 16 parallel connections, true pause/resume, speed limits, and organized Download/Dab Browser folders',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.video,
-                    title: 'YouTube & Media Grabber',
-                    subtitle: 'Detects playable video, audio, and adaptive streams right on the page without external apps',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.magnet,
-                    title: 'Built-In Torrent Client',
-                    subtitle: 'Open magnet links and .torrent files with selective file picking and speed controls',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.lockSimple,
-                    title: 'Encrypted Backup & Restore',
-                    subtitle: 'Save and restore bookmarks, tabs, settings, and download history in password-protected .dabbackup files',
-                  ),
-                ],
-              ),
+                const SizedBox(height: 22.0),
+                _buildSectionHeader('FEATURES', headerColor),
+                SettingsGroupCard(
+                  items: [
+                    _infoRow(
+                      id: 'feat_gecko',
+                      icon: PhosphorIcons.globe,
+                      title: 'Fast GeckoView Browser',
+                      subtitle: 'Mozilla engine with smooth tabs, desktop mode, find in page, and background audio/video playback',
+                    ),
+                    _infoRow(
+                      id: 'feat_start',
+                      icon: PhosphorIcons.magnifyingGlass,
+                      title: 'Start Page & Voice Search',
+                      subtitle: 'Time-of-day greeting, quick shortcuts, voice search, engine switcher, SafeSearch, and recent searches',
+                    ),
+                    _infoRow(
+                      id: 'feat_downloads',
+                      icon: PhosphorIcons.downloadSimple,
+                      title: 'Multi-Threaded Downloads',
+                      subtitle: 'Up to 16 parallel connections, true pause/resume, speed limits, and organized Download/Dab Browser folders',
+                    ),
+                    _infoRow(
+                      id: 'feat_media',
+                      icon: PhosphorIcons.video,
+                      title: 'YouTube & Media Grabber',
+                      subtitle: 'Detects playable video, audio, and adaptive streams right on the page without external apps',
+                    ),
+                    _infoRow(
+                      id: 'feat_torrent',
+                      icon: PhosphorIcons.magnet,
+                      title: 'Built-In Torrent Client',
+                      subtitle: 'Open magnet links and .torrent files with selective file picking and speed controls',
+                    ),
+                    _infoRow(
+                      id: 'feat_backup',
+                      icon: PhosphorIcons.lockSimple,
+                      title: 'Encrypted Backup & Restore',
+                      subtitle: 'Save and restore bookmarks, tabs, settings, and download history in password-protected .dabbackup files',
+                    ),
+                  ],
+                ),
 
-              const SizedBox(height: 22.0),
-              _buildSectionHeader('PRIVACY & SECURITY', headerColor),
-              const SettingsGroupCard(
-                items: [
-                  SettingsRowItem(
-                    icon: PhosphorIcons.shieldCheck,
-                    title: 'Ad Blocking (uBlock Origin)',
-                    subtitle: 'Optional one-tap install from Settings → Extensions',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.detective,
-                    title: 'Private Browsing',
-                    subtitle: 'Isolated tabs with no history, no Autofill saves, privacy shield, and notification close-all',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.globeSimple,
-                    title: 'DNS-over-HTTPS',
-                    subtitle: 'Uses your system DNS first, with Cloudflare or Google DoH fallback for safer lookups',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.cloudSlash,
-                    title: 'Local-First Data',
-                    subtitle: 'History, open tabs, logins, and downloaded files stay on your device',
-                  ),
-                ],
-              ),
+                const SizedBox(height: 22.0),
+                _buildSectionHeader('PRIVACY & SECURITY', headerColor),
+                SettingsGroupCard(
+                  items: [
+                    _infoRow(
+                      id: 'priv_adblock',
+                      icon: PhosphorIcons.shieldCheck,
+                      title: 'Ad Blocking (uBlock Origin)',
+                      subtitle: 'Optional one-tap install from Settings → Extensions',
+                    ),
+                    _infoRow(
+                      id: 'priv_tabs',
+                      icon: PhosphorIcons.detective,
+                      title: 'Private Browsing',
+                      subtitle: 'Isolated tabs with no history, no Autofill saves, privacy shield, and notification close-all',
+                    ),
+                    _infoRow(
+                      id: 'priv_dns',
+                      icon: PhosphorIcons.globeSimple,
+                      title: 'DNS-over-HTTPS',
+                      subtitle: 'Uses your system DNS first, with Cloudflare or Google DoH fallback for safer lookups',
+                    ),
+                    _infoRow(
+                      id: 'priv_local',
+                      icon: PhosphorIcons.cloudSlash,
+                      title: 'Local-First Data',
+                      subtitle: 'History, open tabs, logins, and downloaded files stay on your device',
+                    ),
+                  ],
+                ),
 
-              const SizedBox(height: 22.0),
-              _buildSectionHeader('PERMISSIONS', headerColor),
-              const SettingsGroupCard(
-                items: [
-                  SettingsRowItem(
-                    icon: PhosphorIcons.wifiHigh,
-                    title: 'Internet',
-                    subtitle: 'Required to load websites and download files',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.bell,
-                    title: 'Notifications',
-                    subtitle: 'Shows download progress, updates, media controls, and private-tab shortcut',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.folder,
-                    title: 'Storage (older Android)',
-                    subtitle: 'Saves downloads to Download/Dab Browser on older Android versions',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.microphone,
-                    title: 'Microphone, Camera & Location',
-                    subtitle: 'Only used for voice search or when a website asks for permission',
-                  ),
-                ],
-              ),
+                const SizedBox(height: 22.0),
+                _buildSectionHeader('PERMISSIONS', headerColor),
+                SettingsGroupCard(
+                  items: [
+                    _infoRow(
+                      id: 'perm_net',
+                      icon: PhosphorIcons.wifiHigh,
+                      title: 'Internet',
+                      subtitle: 'Required to load websites and download files',
+                    ),
+                    _infoRow(
+                      id: 'perm_notif',
+                      icon: PhosphorIcons.bell,
+                      title: 'Notifications',
+                      subtitle: 'Shows download progress, updates, media controls, and private-tab shortcut',
+                    ),
+                    _infoRow(
+                      id: 'perm_storage',
+                      icon: PhosphorIcons.folder,
+                      title: 'Storage (older Android)',
+                      subtitle: 'Saves downloads to Download/Dab Browser on older Android versions',
+                    ),
+                    _infoRow(
+                      id: 'perm_hw',
+                      icon: PhosphorIcons.microphone,
+                      title: 'Microphone, Camera & Location',
+                      subtitle: 'Only used for voice search or when a website asks for permission',
+                    ),
+                  ],
+                ),
 
-              const SizedBox(height: 22.0),
-              _buildSectionHeader('GOOD TO KNOW', headerColor),
-              const SettingsGroupCard(
-                items: [
-                  SettingsRowItem(
-                    icon: PhosphorIcons.info,
-                    title: 'Android Only',
-                    subtitle: 'Powered by Mozilla GeckoView for Android',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.lock,
-                    title: 'DRM Streams',
-                    subtitle: 'Protected DRM video/audio streams cannot be downloaded',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.arrowsClockwise,
-                    title: 'YouTube & Range Support',
-                    subtitle: 'Some servers limit multi-part downloads (Dab falls back automatically), and YouTube extraction may occasionally need an update',
-                  ),
-                ],
-              ),
+                const SizedBox(height: 22.0),
+                _buildSectionHeader('GOOD TO KNOW', headerColor),
+                SettingsGroupCard(
+                  items: [
+                    _infoRow(
+                      id: 'info_android',
+                      icon: PhosphorIcons.info,
+                      title: 'Android Only',
+                      subtitle: 'Powered by Mozilla GeckoView for Android',
+                    ),
+                    _infoRow(
+                      id: 'info_drm',
+                      icon: PhosphorIcons.lock,
+                      title: 'DRM Streams',
+                      subtitle: 'Protected DRM video/audio streams cannot be downloaded',
+                    ),
+                    _infoRow(
+                      id: 'info_yt',
+                      icon: PhosphorIcons.arrowsClockwise,
+                      title: 'YouTube & Range Support',
+                      subtitle: 'Some servers limit multi-part downloads (Dab falls back automatically), and YouTube extraction may occasionally need an update',
+                    ),
+                  ],
+                ),
 
-              const SizedBox(height: 22.0),
-              _buildSectionHeader('CREDITS & LINKS', headerColor),
-              SettingsGroupCard(
-                items: [
-                  const SettingsRowItem(
-                    icon: PhosphorIcons.heart,
-                    title: 'Powered By',
-                    subtitle: 'Mozilla GeckoView · Flutter · uBlock Origin · libtorrent4j · Phosphor Icons',
-                  ),
-                  const SettingsRowItem(
-                    icon: PhosphorIcons.fileText,
-                    title: 'License',
-                    subtitle: 'MIT License — open source and free to use',
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.bookOpen,
-                    title: 'Full README Online',
-                    subtitle: 'View complete guide and changelog on GitHub',
-                    trailing: _buildChevron(isDark),
-                    onTap: () => _openUrl(context, _readmeUrl),
-                  ),
-                  SettingsRowItem(
-                    icon: PhosphorIcons.githubLogo,
-                    title: 'GitHub Repository',
-                    subtitle: 'github.com/Ajayk2049/Dab-Browser',
-                    trailing: _buildChevron(isDark),
-                    onTap: () => _openUrl(context, _repoUrl),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
+                const SizedBox(height: 22.0),
+                _buildSectionHeader('CREDITS & LINKS', headerColor),
+                SettingsGroupCard(
+                  items: [
+                    _infoRow(
+                      id: 'cred_powered',
+                      icon: PhosphorIcons.heart,
+                      title: 'Powered By',
+                      subtitle: 'Mozilla GeckoView · Flutter · uBlock Origin · libtorrent4j · Phosphor Icons',
+                    ),
+                    _infoRow(
+                      id: 'cred_license',
+                      icon: PhosphorIcons.fileText,
+                      title: 'License',
+                      subtitle: 'MIT License — open source and free to use',
+                    ),
+                    SettingsRowItem(
+                      icon: PhosphorIcons.bookOpen,
+                      title: 'Full README Online',
+                      subtitle: 'View complete guide and changelog on GitHub',
+                      trailing: _buildChevron(isDark),
+                      onTap: () => _openUrl(context, _readmeUrl),
+                    ),
+                    SettingsRowItem(
+                      icon: PhosphorIcons.githubLogo,
+                      title: 'GitHub Repository',
+                      subtitle: 'github.com/Ajayk2049/Dab-Browser',
+                      trailing: _buildChevron(isDark),
+                      onTap: () => _openUrl(context, _repoUrl),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -87,6 +87,8 @@ class _BrowserScreenState extends State<BrowserScreen>
   StreamSubscription<GenericSniffedMedia>? _genericMediaSub;
   StreamSubscription<SniffedMedia>? _youtubeMediaSub;
   StreamSubscription<String>? _removedMediaSub;
+  StreamSubscription<DownloadTask>? _downloadUpdatesSub;
+  final Map<String, DownloadStatus> _lastDownloadStatuses = {};
 
   @override
   void initState() {
@@ -136,6 +138,35 @@ class _BrowserScreenState extends State<BrowserScreen>
     _removedMediaSub = MediaSnifferService.instance.removedUrlStream.listen(_onRemovedSniffedUrl);
     _youtubeMediaSub = MediaSnifferService.instance.stream.listen(_onSniffedMedia);
     _fullscreenSub = WebExtensionService.instance.fullscreenStream.listen(_onFullscreenChanged);
+    _downloadUpdatesSub = DownloadService().downloadUpdates.listen((task) {
+      final prev = _lastDownloadStatuses[task.id];
+      _lastDownloadStatuses[task.id] = task.status;
+      if (!mounted || prev == null || prev == task.status) return;
+      final raw = task.destinationPath.isNotEmpty ? task.destinationPath : task.url;
+      final name = raw.split('/').where((s) => s.isNotEmpty).lastOrNull ?? 'Download';
+      if (task.status == DownloadStatus.completed) {
+        BrowserToast.show(
+          context,
+          message: 'Downloaded "$name"',
+          icon: PhosphorIcons.checkCircle,
+          actionLabel: 'View',
+          duration: const Duration(seconds: 4),
+          onAction: () => unawaited(_openDownloads()),
+        );
+      } else if (task.status == DownloadStatus.failed) {
+        final reason = task.errorMessage?.trim();
+        BrowserToast.show(
+          context,
+          message: (reason != null && reason.isNotEmpty)
+              ? 'Download failed: $reason'
+              : 'Failed to download "$name"',
+          icon: PhosphorIcons.warningCircle,
+          actionLabel: 'View',
+          duration: const Duration(seconds: 5),
+          onAction: () => unawaited(_openDownloads()),
+        );
+      }
+    });
   }
 
   @override
@@ -152,6 +183,7 @@ class _BrowserScreenState extends State<BrowserScreen>
     _genericMediaSub?.cancel();
     _youtubeMediaSub?.cancel();
     _removedMediaSub?.cancel();
+    _downloadUpdatesSub?.cancel();
     _channel.setMethodCallHandler(null);
     GeckoBrowserHostBridge.setSessionEventHandler();
     if (_isFullScreen || _isAppFullScreen) {

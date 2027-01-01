@@ -68,7 +68,8 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
           lastAccessedAtMs: rec.lastAccessedAtMs,
         )
           ..title = rec.title
-          ..isDesktopMode = rec.isDesktopMode;
+          ..isDesktopMode = rec.isDesktopMode
+          ..shouldRestoreSessionState = true;
         _normalTabs.add(tab);
         restoredTabs.add(tab);
       }
@@ -164,7 +165,12 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
     setState(() {
       _updatePrivateMode(priv);
       final pool = priv ? _privateTabs : _normalTabs;
-      final existingHome = pool.cast<BrowserTabSession?>().firstWhere((t) => t?.isHome ?? false, orElse: () => null);
+      // Only reuse an untouched blank Home tab (never one that previously held
+      // a live GeckoSession, which could briefly show its old page).
+      final existingHome = pool.cast<BrowserTabSession?>().firstWhere(
+            (t) => t != null && t.isHome && !t.isLoaded,
+            orElse: () => null,
+          );
       _activeTabId = (existingHome ?? _createTab(_homeUrl, priv, null, oldTab.id)).id;
       _urlController.text = '';
       _detectedMedia.clear();
@@ -409,7 +415,7 @@ mixin _BrowserTabsMixin on _BrowserCoreMixin, _BrowserChromeMixin, State<Browser
         message: 'Closed "${rec.displayTitle}"',
         icon: PhosphorIcons.tabs,
         actionLabel: 'Undo',
-        top: _isTabsSheetOpen,
+        top: _isTabsSheetOpen ? true : null,
         duration: const Duration(seconds: 3),
         onAction: () {
           if (_isTabsSheetOpen && mounted) {

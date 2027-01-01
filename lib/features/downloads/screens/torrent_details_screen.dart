@@ -167,7 +167,7 @@ class _TorrentDetailsScreenState extends State<TorrentDetailsScreen> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 100.0),
+        padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 24.0),
         children: [
           _buildHeroCard(cardBg, borderColor, fgColor, subColor, isDark),
           const SizedBox(height: 20.0),
@@ -180,7 +180,7 @@ class _TorrentDetailsScreenState extends State<TorrentDetailsScreen> {
           _buildTorrentDetailsCard(cardBg, borderColor, fgColor, subColor, isDark),
         ],
       ),
-      bottomSheet: DownloadDetailComponents.buildBottomActionBar(
+      bottomNavigationBar: DownloadDetailComponents.buildBottomActionBar(
         context: context,
         scaffoldBg: scaffoldBg,
         borderColor: borderColor,

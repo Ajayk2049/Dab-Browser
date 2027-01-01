@@ -39,12 +39,19 @@ class TabletTabStrip extends StatelessWidget {
     return Container(
       height: height,
       color: stripBg,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x2),
+      padding: const EdgeInsets.only(left: AppSpacing.x2, right: AppSpacing.x2, top: 5),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _PrivateToggleChip(
-            isPrivate: isPrivate,
-            onTap: onTogglePrivate,
+          Align(
+            alignment: Alignment.center,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: _PrivateToggleChip(
+                isPrivate: isPrivate,
+                onTap: onTogglePrivate,
+              ),
+            ),
           ),
           const SizedBox(width: AppSpacing.x2),
           Expanded(
@@ -65,6 +72,7 @@ class TabletTabStrip extends StatelessWidget {
 
                 if (needsScroll) {
                   return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
                         child: ListView.builder(
@@ -90,21 +98,28 @@ class TabletTabStrip extends StatelessWidget {
                           },
                         ),
                       ),
-                      IconButton(
-                        onPressed: onNewTab,
-                        tooltip: 'New tab',
-                        icon: Icon(
-                          PhosphorIcons.plus,
-                          size: 18,
-                          color: isPrivate ? Colors.white70 : colorScheme.onSurfaceVariant,
+                      Align(
+                        alignment: Alignment.center,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: IconButton(
+                            onPressed: onNewTab,
+                            tooltip: 'New tab',
+                            icon: Icon(
+                              PhosphorIcons.plus,
+                              size: 18,
+                              color: isPrivate ? Colors.white70 : colorScheme.onSurfaceVariant,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
                         ),
-                        visualDensity: VisualDensity.compact,
                       ),
                     ],
                   );
                 }
 
                 return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final tab in tabs)
                       Padding(
@@ -121,15 +136,21 @@ class TabletTabStrip extends StatelessWidget {
                           ),
                         ),
                       ),
-                    IconButton(
-                      onPressed: onNewTab,
-                      tooltip: 'New tab',
-                      icon: Icon(
-                        PhosphorIcons.plus,
-                        size: 18,
-                        color: isPrivate ? Colors.white70 : colorScheme.onSurfaceVariant,
+                    Align(
+                      alignment: Alignment.center,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: IconButton(
+                          onPressed: onNewTab,
+                          tooltip: 'New tab',
+                          icon: Icon(
+                            PhosphorIcons.plus,
+                            size: 18,
+                            color: isPrivate ? Colors.white70 : colorScheme.onSurfaceVariant,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       ),
-                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 );
@@ -213,46 +234,44 @@ class _TabPill extends StatelessWidget {
         ? (isActive ? Colors.white : Colors.white70)
         : (isActive ? colorScheme.onSurface : colorScheme.onSurfaceVariant);
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 120, maxWidth: 210),
-      child: Material(
-        color: isActive ? activeBg : Colors.transparent,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.m3Sm)),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.m3Sm)),
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: showClose ? AppSpacing.x2 : 6,
-              right: showClose ? 2 : 6,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _buildLeadingIcon(fg),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    tab.displayTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodyXs.copyWith(
-                      color: fg,
-                      fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-                    ),
+    return Material(
+      color: isActive ? activeBg : Colors.transparent,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: 10,
+            right: showClose ? 4 : 10,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _buildLeadingIcon(fg),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  tab.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodyXs.copyWith(
+                    color: fg,
+                    height: 1.0,
+                    fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
-                if (showClose)
-                  InkWell(
-                    onTap: onClose,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(PhosphorIcons.x, size: 13, color: fg),
-                    ),
+              ),
+              if (showClose)
+                InkWell(
+                  onTap: onClose,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(PhosphorIcons.x, size: 13, color: fg),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),

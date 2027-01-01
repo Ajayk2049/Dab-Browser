@@ -89,6 +89,10 @@ class BrowserTabSession {
   /// Last user-intended destination. Kept across errors, blank commits and
   /// external-scheme prompts so retries always target the right page.
   String requestedUrl;
+  /// Last URL that actually committed in GeckoView. Preserved across
+  /// failed navigations so pressing Back on an error screen reveals the
+  /// previous page (e.g. search results) even when canGoBack is false.
+  String? lastCommittedUrl;
   String url;
   String title = '';
   int lastAccessedAtMs;
@@ -102,6 +106,9 @@ class BrowserTabSession {
   bool isLoaded = false;
   bool isDesktopMode = false;
   bool isPlayingMedia = false;
+  /// True only for normal tabs restored from disk on cold start so fresh
+  /// tabs/Home navigations never restore a stale saved SessionState.
+  bool shouldRestoreSessionState = false;
 
   bool get isHome => url == 'Welcome to Dab Browser' || url == 'dab.app/home' || url.isEmpty;
 

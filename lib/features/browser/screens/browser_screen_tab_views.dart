@@ -173,6 +173,7 @@ mixin _BrowserTabViewsMixin on
               if (tab.id == _activeTabId) _loadProgressNotifier.value = progress;
             },
             onNavigationSettled: _schedulePersistTabs,
+            onPageLoadStarted: _onPageReloadStarted,
             onAppLinkPrompt: _showAppLinkPrompt,
             onSync: () {
               if (_activeTab.pageError != null) _setChromeVisible(true);
@@ -180,28 +181,48 @@ mixin _BrowserTabViewsMixin on
             },
         ),
         if (tab.pageError != null)
-          BrowserErrorView(
-            error: tab.pageError!,
-            onReload: () {
-              setState(() => tab.pageError = null);
-              unawaited(tab.controller.retry());
+          Builder(
+            builder: (context) {
+              final isTablet = ResponsiveLayout.isTablet(context);
+              final isBottomBar = !isTablet &&
+                  AppearanceSettingsService.instance.toolbarPosition == ToolbarPosition.bottom;
+              final errorTopPad = _isFullScreen
+                  ? 0.0
+                  : (isTablet
+                      ? _topBarHeight + TabletTabStrip.height
+                      : (isBottomBar ? 0.0 : BrowserUnifiedBar.barHeight));
+              final errorBottomPad = (_isFullScreen || keyboardOpen)
+                  ? 0.0
+                  : ((!isTablet && isBottomBar)
+                      ? BrowserUnifiedBar.barHeight + bottomInset
+                      : bottomInset);
+              return Padding(
+                padding: EdgeInsets.only(top: errorTopPad, bottom: errorBottomPad),
+                child: BrowserErrorView(
+                  error: tab.pageError!,
+                  onReload: () {
+                    setState(() => tab.pageError = null);
+                    unawaited(tab.controller.retry());
+                  },
+                  onGoHome: _loadHome,
+                  onProceedAnyway: tab.pageError!.isSecurityError
+                      ? () {
+                          final target = tab.pageError!.insecureFallbackUrl;
+                          setState(() {
+                            tab.pageError = null;
+                            if (target.isNotEmpty) {
+                              tab
+                                ..url = target
+                                ..requestedUrl = target;
+                              if (isActive) _urlController.text = target;
+                            }
+                          });
+                          tab.controller.proceedInsecure(target);
+                        }
+                      : null,
+                ),
+              );
             },
-            onGoHome: _loadHome,
-            onProceedAnyway: tab.pageError!.isSecurityError
-                ? () {
-                    final target = tab.pageError!.insecureFallbackUrl;
-                    setState(() {
-                      tab.pageError = null;
-                      if (target.isNotEmpty) {
-                        tab
-                          ..url = target
-                          ..requestedUrl = target;
-                        if (isActive) _urlController.text = target;
-                      }
-                    });
-                    tab.controller.proceedInsecure(target);
-                  }
-                : null,
           ),
       ],
     );

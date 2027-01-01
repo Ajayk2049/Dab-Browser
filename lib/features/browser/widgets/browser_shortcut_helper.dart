@@ -38,13 +38,22 @@ class BrowserShortcutHelper {
     if (ok == true) await QuickLinksService.instance.removeQuickLink(item.id);
   }
 
-  static Future<void> openMediaGrabber(BuildContext context, List<DetectedMedia> items, {List<DetectedMedia> previews = const []}) {
+  static Future<void> openMediaGrabber(
+    BuildContext context,
+    List<DetectedMedia> items, {
+    List<DetectedMedia> previews = const [],
+    ValueChanged<DetectedMedia>? onDownloadStarted,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       sheetAnimationStyle: PlatformViewRendering.overlayAnimationStyle,
-      builder: (_) => MediaGrabberSheet(items: items, previews: previews),
+      builder: (_) => MediaGrabberSheet(
+        items: items,
+        previews: previews,
+        onDownloadStarted: onDownloadStarted,
+      ),
     );
   }
 

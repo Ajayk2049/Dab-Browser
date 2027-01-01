@@ -28,18 +28,53 @@ mixin _BrowserMediaMixin on _BrowserCoreMixin, State<BrowserScreen> {
       }
     }
     if (!mounted) return;
-    final isYt = YoutubeGrabberService.isYouTubeUrl(_activeTab.url) || YoutubeGrabberService.extractVideoId(_activeTab.url) != null;
-    List<DetectedMedia> sheetItems = _detectedMedia;
+    final pageUrl = _activeTab.url;
+    final isYt = YoutubeGrabberService.isYouTubeUrl(pageUrl) || YoutubeGrabberService.extractVideoId(pageUrl) != null;
+    List<DetectedMedia> sheetItems = _detectedMedia.where((m) => !MediaSnifferService.instance.isDismissed(pageUrl, m)).toList();
     List<DetectedMedia> previews = const [];
     if (!isYt && !_activeTab.isHome) {
-      final generic = MediaSnifferService.instance.buildGenericItemsForPage(_activeTab.url, pageTitle: _activeTab.title);
-      previews = MediaSnifferService.instance.buildPreviewItemsForPage(_activeTab.url, pageTitle: _activeTab.title);
+      final generic = MediaSnifferService.instance.buildGenericItemsForPage(pageUrl, pageTitle: _activeTab.title);
+      previews = MediaSnifferService.instance.buildPreviewItemsForPage(pageUrl, pageTitle: _activeTab.title);
       final genericKeys = {for (final g in generic) MediaSnifferService.stripQuery(g.url)};
-      final extras = _detectedMedia.where((m) => !m.sniffed && !genericKeys.contains(MediaSnifferService.stripQuery(m.url))).toList();
+      final extras = sheetItems.where((m) => !m.sniffed && !genericKeys.contains(MediaSnifferService.stripQuery(m.url))).toList();
       sheetItems = [...generic, ...extras];
       setState(() => _detectedMedia..clear()..addAll(sheetItems));
     }
-    unawaited(BrowserShortcutHelper.openMediaGrabber(context, sheetItems, previews: previews));
+    unawaited(
+      BrowserShortcutHelper.openMediaGrabber(
+        context,
+        sheetItems,
+        previews: previews,
+        onDownloadStarted: (media) => _markMediaDownloaded(pageUrl, media),
+      ),
+    );
+  }
+
+  void _markMediaDownloaded(String pageUrl, DetectedMedia media) {
+    MediaSnifferService.instance.markDismissed(pageUrl, media);
+    if (!mounted) return;
+    if (MediaSnifferService.pageKey(_activeTab.url) != MediaSnifferService.pageKey(pageUrl)) return;
+    final key = MediaSnifferService.mediaItemKey(media);
+    _detectedMedia.removeWhere((m) => MediaSnifferService.mediaItemKey(m) == key);
+    _mediaVersionNotifier.value++;
+  }
+
+  void _onPageReloadStarted(String url) {
+    MediaSnifferService.instance.clearDismissedForPage(url);
+    if (!mounted || MediaSnifferService.pageKey(_activeTab.url) != MediaSnifferService.pageKey(url)) return;
+    final vid = YoutubeGrabberService.extractVideoId(url);
+    if (vid == null) {
+      final generic = MediaSnifferService.instance.buildGenericItemsForPage(url, pageTitle: _activeTab.title);
+      _detectedMedia..clear()..addAll(generic);
+    } else {
+      final cached = YoutubeGrabberService.instance.getCachedStreams(url);
+      final sniffed = MediaSnifferService.instance.buildItems(vid, _activeTab.title.isNotEmpty ? _activeTab.title : url);
+      _detectedMedia
+        ..clear()
+        ..addAll(sniffed)
+        ..addAll(cached ?? const []);
+    }
+    _mediaVersionNotifier.value++;
   }
 
   void _handleMediaDetected(String u, String t, String typ) {
@@ -84,8 +119,8 @@ mixin _BrowserMediaMixin on _BrowserCoreMixin, State<BrowserScreen> {
     final sniffed = MediaSnifferService.instance.buildItems(vid, _activeTab.title.isNotEmpty ? _activeTab.title : u);
     _detectedMedia
       ..clear()
-      ..addAll(sniffed)
-      ..addAll(cached ?? const []);
+      ..addAll(sniffed.where((m) => !MediaSnifferService.instance.isDismissed(u, m)))
+      ..addAll((cached ?? const []).where((m) => !MediaSnifferService.instance.isDismissed(u, m)));
     _mediaVersionNotifier.value++;
   }
 
@@ -112,6 +147,7 @@ mixin _BrowserMediaMixin on _BrowserCoreMixin, State<BrowserScreen> {
     if (YoutubeGrabberService.extractVideoId(_activeTab.url) != vid) return;
     setState(() {
       for (final i in list) {
+        if (MediaSnifferService.instance.isDismissed(_activeTab.url, i)) continue;
         // Sniffed (page-session) items win over API-derived ones for the same itag.
         if (_detectedMedia.any((m) => m.sniffed && m.videoItag == i.videoItag && m.videoId == vid)) continue;
         // Replace a stale entry for the same stream with the freshly minted URL
@@ -143,6 +179,7 @@ mixin _BrowserMediaMixin on _BrowserCoreMixin, State<BrowserScreen> {
     if (items.isEmpty) return;
     _detectedMedia.removeWhere((m) => m.sniffed && m.videoId == vid);
     for (final i in items) {
+      if (MediaSnifferService.instance.isDismissed(_activeTab.url, i)) continue;
       _detectedMedia.removeWhere((m) => !m.sniffed && m.videoId == vid && m.videoItag == i.videoItag);
       if (!_detectedMedia.any((m) => m.url == i.url)) _detectedMedia.add(i);
     }
@@ -167,6 +204,7 @@ mixin _BrowserMediaMixin on _BrowserCoreMixin, State<BrowserScreen> {
     final matchesTab = gKey.isNotEmpty ? (gKey == activeKey) : (activeHost.isNotEmpty && originHost == activeHost);
     if (!matchesTab) return;
     final detected = MediaSnifferService.instance.toDetectedMedia(g, pageTitle: _activeTab.title);
+    if (MediaSnifferService.instance.isDismissed(_activeTab.url, detected)) return;
     final cleanUrl = MediaSnifferService.stripQuery(detected.url);
     if (g.replacesUrl != null) {
       final cleanReplaced = MediaSnifferService.stripQuery(g.replacesUrl!);

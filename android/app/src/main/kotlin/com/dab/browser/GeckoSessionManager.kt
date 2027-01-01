@@ -106,6 +106,7 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
         initialUrl: String?,
         openImmediately: Boolean = true,
         persistKey: String? = null,
+        restoreSavedState: Boolean = false,
     ): GeckoTabSession? {
         sessions[tabId]?.let { return it }
         val ctx = appContext ?: return null
@@ -120,6 +121,7 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
             initialUrl = initialUrl,
             openImmediately = openImmediately,
             persistKey = if (isPrivate) null else persistKey,
+            restoreSavedState = restoreSavedState,
         )
         sessions[tabId] = created
         trimBackgroundTabs()
@@ -250,7 +252,16 @@ object GeckoSessionManager : MethodChannel.MethodCallHandler {
                 val fontFactor = (call.argument<Number>("fontSizeFactor"))?.toFloat() ?: 1.0f
                 val initialUrl = call.argument<String>("initialUrl")
                 val persistKey = call.argument<String>("persistKey")
-                ensureSession(tabId, isPrivate, isDesktopMode, fontFactor, initialUrl, persistKey = persistKey)
+                val restoreSavedState = call.argument<Boolean>("restoreSavedState") ?: false
+                ensureSession(
+                    tabId,
+                    isPrivate,
+                    isDesktopMode,
+                    fontFactor,
+                    initialUrl,
+                    persistKey = persistKey,
+                    restoreSavedState = restoreSavedState,
+                )
                 result.success(true)
             }
             "deleteSessionState" -> {

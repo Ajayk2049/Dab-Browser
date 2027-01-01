@@ -25,6 +25,7 @@ class BrowserTabViewport extends StatelessWidget {
   final ValueChanged<bool>? onChromeVisibilityChanged;
   final ValueChanged<double?>? onLoadingProgressChanged;
   final VoidCallback? onNavigationSettled;
+  final ValueChanged<String>? onPageLoadStarted;
   final Future<AppLinkPromptDecision?> Function(AppLinkPromptRequest request)? onAppLinkPrompt;
   final VoidCallback onSync;
 
@@ -42,6 +43,7 @@ class BrowserTabViewport extends StatelessWidget {
     this.onChromeVisibilityChanged,
     this.onLoadingProgressChanged,
     this.onNavigationSettled,
+    this.onPageLoadStarted,
     this.onAppLinkPrompt,
     required this.onSync,
   });
@@ -55,11 +57,14 @@ class BrowserTabViewport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final shouldRestore = tab.shouldRestoreSessionState && !tab.isPrivate;
+    if (shouldRestore) tab.shouldRestoreSessionState = false;
     return KeyedSubtree(
       key: ValueKey(tab.id),
       child: GeckoBrowserView(
         tabId: tab.id,
         persistKey: tab.isPrivate ? null : tab.persistKey,
+        restoreSavedState: shouldRestore,
         initialUrl: tab.requestedUrl.isNotEmpty ? tab.requestedUrl : tab.url,
         controller: tab.controller,
         isPrivate: tab.isPrivate,
@@ -75,6 +80,7 @@ class BrowserTabViewport extends StatelessWidget {
             ..pageError = null;
           if (isActive) {
             onLoadingProgressChanged?.call(0.05);
+            onPageLoadStarted?.call(url);
             onUrlChanged(url);
           }
         },
@@ -104,7 +110,8 @@ class BrowserTabViewport extends StatelessWidget {
           if (url.isEmpty || !_isDisplayableLocation(url)) return;
           tab
             ..url = url
-            ..requestedUrl = url;
+            ..requestedUrl = url
+            ..lastCommittedUrl = url;
           if (isActive) {
             onUrlChanged(url);
             if (UrlHelper.isDownloadable(url)) onDownloadPrompt(url);

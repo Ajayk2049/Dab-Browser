@@ -14,6 +14,8 @@ class DownloadDetailComponents {
         return 'Paused';
       case DownloadStatus.connecting:
         return 'Connecting...';
+      case DownloadStatus.finalizing:
+        return task.statusDetail?.isNotEmpty == true ? task.statusDetail! : 'Finalizing file...';
       case DownloadStatus.linkExpired:
         return 'Refreshing stream link...';
       case DownloadStatus.failed:
@@ -22,7 +24,7 @@ class DownloadDetailComponents {
         return '${task.etaFormatted} left • ${task.speedFormatted}';
     }
   }
-  static Widget buildProgressBar({required double progress, required bool isDark}) {
+  static Widget buildProgressBar({required double progress, required bool isDark, bool indeterminate = false}) {
     final trackColor = isDark ? const Color(0xFF263042) : const Color(0xFFCBD5E1);
     final trackBorder = isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8);
     final fillColor = isDark ? Colors.white : const Color(0xFF0F172A);
@@ -35,11 +37,17 @@ class DownloadDetailComponents {
         borderRadius: BorderRadius.circular(5.0),
         border: Border.all(color: trackBorder, width: 1.0),
       ),
-      child: FractionallySizedBox(
-        alignment: Alignment.centerLeft,
-        widthFactor: progress.clamp(0.0, 1.0),
-        child: Container(color: fillColor),
-      ),
+      child: indeterminate
+          ? LinearProgressIndicator(
+              backgroundColor: Colors.transparent,
+              color: fillColor,
+              minHeight: 8.0,
+            )
+          : FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: progress.clamp(0.0, 1.0),
+              child: Container(color: fillColor),
+            ),
     );
   }
 
@@ -153,53 +161,90 @@ class DownloadDetailComponents {
     required bool isDownloading,
     required bool isCompleted,
     bool isQueued = false,
-    required VoidCallback onTogglePlayPause,
+    bool isFinalizing = false,
+    VoidCallback? onTogglePlayPause,
     required VoidCallback onShare,
     required VoidCallback onDelete,
   }) {
     final canPause = isDownloading || isQueued;
-    return Container(
-      color: scaffoldBg,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: Container(
-        height: 56,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF131722) : Colors.white,
-          borderRadius: BorderRadius.circular(16.0),
-          border: Border.all(color: borderColor),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: _buildActionItem(
-                icon: isCompleted
-                    ? Icons.refresh
-                    : (isQueued ? Icons.hourglass_empty : (isDownloading ? Icons.pause : Icons.play_arrow)),
-                label: isCompleted ? 'Redownload' : (canPause ? 'Pause' : 'Resume'),
-                color: fgColor,
-                onTap: onTogglePlayPause,
+    final barBg = isDark ? const Color(0xFF1B2230) : Colors.white;
+    final barBorder = isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+    final dividerColor = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final topHairline = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scaffoldBg,
+        border: Border(top: BorderSide(color: topHairline, width: 0.8)),
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Container(
+                height: 56,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: barBg,
+                  borderRadius: BorderRadius.circular(16.0),
+                  border: Border.all(color: barBorder, width: 1.0),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark
+                          ? Colors.black.withValues(alpha: 0.45)
+                          : const Color(0xFF0F172A).withValues(alpha: 0.08),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _buildActionItem(
+                          icon: isFinalizing
+                              ? Icons.hourglass_top
+                              : (isCompleted
+                                  ? Icons.refresh
+                                  : (isQueued ? Icons.hourglass_empty : (isDownloading ? Icons.pause : Icons.play_arrow))),
+                          label: isFinalizing
+                              ? 'Saving...'
+                              : (isCompleted ? 'Redownload' : (canPause ? 'Pause' : 'Resume')),
+                          color: isFinalizing ? fgColor.withValues(alpha: 0.45) : fgColor,
+                          onTap: isFinalizing ? null : onTogglePlayPause,
+                        ),
+                      ),
+                      Container(width: 1, height: 28, color: dividerColor),
+                      Expanded(
+                        child: _buildActionItem(
+                          icon: Icons.share,
+                          label: 'Share',
+                          color: isCompleted ? fgColor : fgColor.withValues(alpha: 0.35),
+                          onTap: isCompleted ? onShare : null,
+                        ),
+                      ),
+                      Container(width: 1, height: 28, color: dividerColor),
+                      Expanded(
+                        child: _buildActionItem(
+                          icon: Icons.delete_outline,
+                          label: 'Delete',
+                          color: const Color(0xFFEF4444),
+                          onTap: onDelete,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            Container(width: 1, height: 28, color: borderColor),
-            Expanded(
-              child: _buildActionItem(
-                icon: Icons.share,
-                label: 'Share',
-                color: isCompleted ? fgColor : fgColor.withValues(alpha: 0.35),
-                onTap: isCompleted ? onShare : null,
-              ),
-            ),
-            Container(width: 1, height: 28, color: borderColor),
-            Expanded(
-              child: _buildActionItem(
-                icon: Icons.delete_outline,
-                label: 'Delete',
-                color: const Color(0xFFEF4444),
-                onTap: onDelete,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

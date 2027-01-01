@@ -54,6 +54,9 @@ mixin _BrowserViewMixin on
     final canReturnFromNewTab = _activeTab.isHome &&
         _lastTabIdBeforeNewTab != null &&
         _activeTabs.any((t) => t.id == _lastTabIdBeforeNewTab);
+    final canDismissErrorToPrevious = _activeTab.pageError != null &&
+        (_activeTab.lastCommittedUrl?.isNotEmpty ?? false) &&
+        _activeTab.lastCommittedUrl != _activeTab.pageError!.uri;
     final hasLiveParentTab = !_activeTab.isHome &&
         _activeTab.parentTabId != null &&
         (_activeTab.parentIsPrivate ? _privateTabs : _normalTabs)
@@ -61,6 +64,7 @@ mixin _BrowserViewMixin on
     final baseCanHandleBack = _isFullScreen ||
         _isAppFullScreen ||
         _isFindInPageVisible ||
+        canDismissErrorToPrevious ||
         _activeTab.canGoBack ||
         hasLiveParentTab ||
         canReturnFromNewTab;
@@ -90,6 +94,25 @@ mixin _BrowserViewMixin on
         ? null
         : _activeTab.id;
     final hasAnyWebTab = allTabs.any((t) => !t.isHome && !t.isInternalPage && t.isLoaded);
+
+    if (!_sessionRestored) {
+      final splashBg = isDark ? AppColors.homeBackgroundDark : AppColors.homeBackgroundLight;
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: splashBg,
+          systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: Scaffold(
+          backgroundColor: splashBg,
+          body: const SizedBox.shrink(),
+        ),
+      );
+    }
 
     final scaffold = Scaffold(
         backgroundColor: hideChrome ? Colors.black : barBgColor,
@@ -423,6 +446,20 @@ mixin _BrowserViewMixin on
             } else if (_isFindInPageVisible) {
               setState(() => _isFindInPageVisible = false);
               unawaited(_activeTab.controller.clearFindInPage());
+            } else if (canDismissErrorToPrevious) {
+              final prevUrl = _activeTab.lastCommittedUrl!;
+              setState(() {
+                _activeTab
+                  ..pageError = null
+                  ..error = null
+                  ..isLoading = true
+                  ..url = prevUrl
+                  ..requestedUrl = prevUrl;
+                _urlController.text = prevUrl;
+              });
+              _syncLoadProgress();
+              _setChromeVisible(true);
+              unawaited(_activeTab.controller.restoreCommittedUrl(prevUrl));
             } else if (_activeTab.canGoBack) {
               _activeTab.controller.goBack();
             } else if (hasLiveParentTab) {

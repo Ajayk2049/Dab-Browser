@@ -1,15 +1,29 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../theme/tokens/app_typography.dart';
+import '../../settings/models/appearance_settings_model.dart';
+import '../../settings/services/appearance_settings_service.dart';
 import '../utils/platform_view_rendering.dart';
 
 /// Monochrome floating toast matching the app UI, rendered on the root overlay
 /// so it appears cleanly above webpages and modal bottom sheets and vanishes
 /// automatically after [duration] (default 3 seconds).
+///
+/// By default (`top == null`), placement is toolbar-aware: bottom toolbar
+/// shows toasts at the top of the screen, and top toolbar (or tablets) shows
+/// toasts at the bottom.
 class BrowserToast {
   BrowserToast._();
 
   static OverlayEntry? _activeEntry;
+
+  static bool resolveTopPosition(BuildContext context, {bool? explicitTop}) {
+    if (explicitTop != null) return explicitTop;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
+    return !isTablet &&
+        AppearanceSettingsService.instance.toolbarPosition ==
+            ToolbarPosition.bottom;
+  }
 
   static void dismiss() {
     _activeEntry?.remove();
@@ -22,12 +36,13 @@ class BrowserToast {
     IconData? icon,
     String? actionLabel,
     VoidCallback? onAction,
-    bool top = false,
+    bool? top,
     Duration duration = const Duration(seconds: 3),
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
 
+    final resolvedTop = resolveTopPosition(context, explicitTop: top);
     dismiss();
 
     late OverlayEntry entry;
@@ -37,7 +52,7 @@ class BrowserToast {
         icon: icon,
         actionLabel: actionLabel,
         onAction: onAction,
-        top: top,
+        top: resolvedTop,
         duration: duration,
         onDismissed: () {
           if (_activeEntry == entry) {
@@ -144,7 +159,7 @@ class _BrowserToastOverlayState extends State<_BrowserToastOverlay>
       top: widget.top ? padding.top + 12.0 : null,
       bottom: widget.top
           ? null
-          : (insets.bottom > 0 ? insets.bottom + 12.0 : padding.bottom + 76.0),
+          : (insets.bottom > 0 ? insets.bottom + 12.0 : padding.bottom + 16.0),
       left: 16.0,
       right: 16.0,
       child: IgnorePointer(

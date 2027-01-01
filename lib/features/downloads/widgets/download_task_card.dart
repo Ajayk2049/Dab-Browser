@@ -67,6 +67,7 @@ class DownloadTaskCard extends StatelessWidget {
     final isCompleted = task.status == DownloadStatus.completed;
     final isActive = task.status == DownloadStatus.downloading ||
         task.status == DownloadStatus.connecting ||
+        task.status == DownloadStatus.finalizing ||
         task.status == DownloadStatus.paused ||
         task.status == DownloadStatus.queued ||
         task.status == DownloadStatus.linkExpired;
@@ -168,6 +169,9 @@ class DownloadTaskCard extends StatelessWidget {
     if (task.status == DownloadStatus.linkExpired) {
       return 'Refreshing stream link...';
     }
+    if (task.status == DownloadStatus.finalizing) {
+      return task.statusDetail?.isNotEmpty == true ? task.statusDetail! : 'Finalizing file...';
+    }
     if (task.status == DownloadStatus.failed) {
       return task.errorMessage?.isNotEmpty == true ? 'Error: ${task.errorMessage}' : 'Download failed';
     }
@@ -182,7 +186,7 @@ class DownloadTaskCard extends StatelessWidget {
     if (isCompleted) {
       return Icon(PhosphorIcons.check, size: 20, color: subColor);
     }
-    if (task.status == DownloadStatus.linkExpired) {
+    if (task.status == DownloadStatus.linkExpired || task.status == DownloadStatus.finalizing) {
       return SizedBox(
         width: 20, height: 20,
         child: CircularProgressIndicator(strokeWidth: 2, color: textColor),

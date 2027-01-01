@@ -1,5 +1,5 @@
 enum DownloadStatus {
-  pending, queued, connecting, downloading, paused, completed, failed, canceled, linkExpired;
+  pending, queued, connecting, downloading, finalizing, paused, completed, failed, canceled, linkExpired;
 
   static DownloadStatus fromString(String? value) {
     final v = value?.toLowerCase();
@@ -15,7 +15,7 @@ class DownloadTask {
   final int segmentsCount, totalBytes, downloadedBytes, speedBytesPerSec, speedLimitBytesPerSec, uploadSpeedBytesPerSec, uploadLimitBytesPerSec, etaSeconds, elapsedSeconds, seeders, leechers, audioBytes, createdAtMs;
   final double progress;
   final DownloadStatus status;
-  final String? errorMessage, dateLabel, finalUrl, audioUrl, referer;
+  final String? errorMessage, statusDetail, dateLabel, finalUrl, audioUrl, referer;
   final bool isTorrent;
   final bool? supportsRanges;
   final List<double>? segmentProgresses;
@@ -38,6 +38,7 @@ class DownloadTask {
     this.elapsedSeconds = 0,
     this.status = DownloadStatus.pending,
     this.errorMessage,
+    this.statusDetail,
     this.isTorrent = false,
     this.seeders = 0,
     this.leechers = 0,
@@ -134,6 +135,7 @@ class DownloadTask {
       elapsedSeconds: (map['elapsedSeconds'] as num?)?.toInt() ?? 0,
       status: DownloadStatus.fromString(map['status'] as String?),
       errorMessage: map['errorMessage'] as String?,
+      statusDetail: map['statusDetail'] as String?,
       isTorrent: map['isTorrent'] as bool? ?? false,
       seeders: (map['seeders'] as num?)?.toInt() ?? 0,
       leechers: (map['leechers'] as num?)?.toInt() ?? 0,
@@ -166,6 +168,7 @@ class DownloadTask {
         'elapsedSeconds': elapsedSeconds,
         'status': status.name,
         'errorMessage': errorMessage,
+        'statusDetail': statusDetail,
         'isTorrent': isTorrent,
         'seeders': seeders,
         'leechers': leechers,
@@ -195,6 +198,7 @@ class DownloadTask {
     int? elapsedSeconds,
     DownloadStatus? status,
     String? errorMessage,
+    String? statusDetail,
     bool? isTorrent,
     int? seeders,
     int? leechers,
@@ -226,6 +230,7 @@ class DownloadTask {
       elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
       status: status ?? this.status,
       errorMessage: errorMessage ?? this.errorMessage,
+      statusDetail: statusDetail ?? this.statusDetail,
       isTorrent: isTorrent ?? this.isTorrent,
       seeders: seeders ?? this.seeders,
       leechers: leechers ?? this.leechers,

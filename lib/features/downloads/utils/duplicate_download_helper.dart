@@ -26,6 +26,7 @@ class DuplicateDownloadMatch {
         (t) =>
             t.status == DownloadStatus.downloading ||
             t.status == DownloadStatus.connecting ||
+            t.status == DownloadStatus.finalizing ||
             t.status == DownloadStatus.queued ||
             t.status == DownloadStatus.paused ||
             t.status == DownloadStatus.linkExpired,

@@ -145,33 +145,28 @@ class _BrowserHomeViewState extends State<BrowserHomeView> {
   }
 
   Widget _buildAppIcon(bool isDark, Color borderColor) {
-    final bgColor = isDark ? const Color(0xFF131722) : Colors.white;
-    final logo = Image.asset('assets/images/splash_icon.png', fit: BoxFit.contain);
-
     return Container(
       width: 68,
       height: 68,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: bgColor,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor, width: 1.2),
+        border: Border.all(
+          color: isDark ? Colors.white.withValues(alpha: 0.14) : borderColor,
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
             color: isDark
-                ? Colors.black.withValues(alpha: 0.35)
+                ? Colors.black.withValues(alpha: 0.4)
                 : const Color(0xFF0F172A).withValues(alpha: 0.06),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: isDark
-          ? ColorFiltered(
-              colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
-              child: logo,
-            )
-          : logo,
+      child: Image.asset('assets/images/splash_icon.png', fit: BoxFit.contain),
     );
   }
 

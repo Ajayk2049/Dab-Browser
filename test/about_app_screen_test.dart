@@ -12,6 +12,29 @@ void main() {
     expect(find.text('FEATURES'), findsOneWidget);
     expect(find.text('Fast GeckoView Browser'), findsOneWidget);
 
+    // Tapping a row expands its subtitle; tapping it again collapses it.
+    const geckoSub =
+        'Mozilla engine with smooth tabs, desktop mode, find in page, and background audio/video playback';
+    Text subtitleWidget() => tester.widget<Text>(find.text(geckoSub));
+    expect(subtitleWidget().maxLines, 1);
+
+    await tester.tap(find.text('Fast GeckoView Browser'));
+    await tester.pumpAndSettle();
+    expect(subtitleWidget().maxLines, isNull);
+
+    await tester.tap(find.text('Fast GeckoView Browser'));
+    await tester.pumpAndSettle();
+    expect(subtitleWidget().maxLines, 1);
+
+    // Expand again, then tap elsewhere (section header) to collapse.
+    await tester.tap(find.text('Fast GeckoView Browser'));
+    await tester.pumpAndSettle();
+    expect(subtitleWidget().maxLines, isNull);
+
+    await tester.tap(find.text('FEATURES'));
+    await tester.pumpAndSettle();
+    expect(subtitleWidget().maxLines, 1);
+
     await tester.scrollUntilVisible(find.text('PRIVACY & SECURITY'), 300);
     expect(find.text('Ad Blocking (uBlock Origin)'), findsOneWidget);
 

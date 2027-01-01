@@ -51,10 +51,15 @@ mixin _BrowserNavigationMixin
 
   void _loadHome() {
     _lastCheckedVideoId = null;
+    if (!_activeTab.isPrivate) {
+      unawaited(GeckoBrowserHostBridge.deleteSessionState(_activeTab.persistKey));
+    }
     setState(() {
       _activeTab
         ..url = _homeUrl
         ..requestedUrl = ''
+        ..lastCommittedUrl = null
+        ..shouldRestoreSessionState = false
         ..title = 'Home'
         ..error = null
         ..pageError = null
@@ -161,31 +166,12 @@ mixin _BrowserNavigationMixin
     return res;
   }
 
-  void _openInternalTab(String internalUrl) {
-    _urlFocusNode.unfocus();
-    final existing = _activeTabs.where((t) => t.url == internalUrl).firstOrNull;
-    if (existing != null) {
-      _selectTab(existing.id);
-      return;
-    }
-    _newTab(null, false);
-    setState(() => _activeTab.url = internalUrl);
-  }
-
   Future<void> _openBookmarks() async {
-    if (ResponsiveLayout.isTablet(context)) {
-      _openInternalTab('dab://bookmarks');
-      return;
-    }
     final u = await _pushPausedRoute<String>('/bookmarks');
     if (u != null && u.isNotEmpty) _handleSubmit(u);
   }
 
   Future<void> _openHistory() async {
-    if (ResponsiveLayout.isTablet(context)) {
-      _openInternalTab('dab://history');
-      return;
-    }
     final u = await _pushPausedRoute<String>('/history');
     if (u != null && u.isNotEmpty) _handleSubmit(u);
   }
@@ -200,10 +186,8 @@ mixin _BrowserNavigationMixin
   }
 
   Future<void> _openDownloads() async {
-    if (ResponsiveLayout.isTablet(context)) {
-      _openInternalTab('dab://downloads');
-      return;
-    }
+    // Keep Downloads standalone on tablets as well so minimize/restore and
+    // rotation never bleed the tab strip or GeckoView over the dual-pane UI.
     await _pushPausedRoute<void>('/downloads');
   }
 

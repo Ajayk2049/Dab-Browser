@@ -6,10 +6,11 @@
  * 1) Stepping aside if Dark Reader is active on the page.
  * 2) Stepping aside if the page declares native dark color-scheme.
  * 3) Measuring effective background luminance (< 0.35 => already dark).
- * 4) Watching html/body attribute & style mutations so toggling a site's own
- *    dark mode button immediately removes force-dark.
+ * 4) Watching theme-related html/body mutations so toggling a site's own
+ *    dark mode button immediately removes force-dark without flashing on scroll.
  * 5) Re-inverting images, video, inline background-image leaves and coloured
- *    inline SVGs so photos, logos and icons keep their original colours.
+ *    inline SVGs in scroll-idle batches so scrolling stays smooth even on
+ *    ad-heavy pages.
  */
 (function () {
   "use strict";
@@ -37,14 +38,69 @@
     "[role='menuitem'], [role='option'], " +
     ".dropdown-menu, .context-menu, .contextmenu, .popover, .popup-menu, " +
     "[class*='dropdown'], [class*='context-menu'], [class*='contextmenu']";
+  const SKIP_TAGS = {
+    SCRIPT: 1,
+    STYLE: 1,
+    NOSCRIPT: 1,
+    TEMPLATE: 1,
+    LINK: 1,
+    META: 1,
+    IFRAME: 1,
+    HEAD: 1,
+  };
   const LOW_CONTRAST_THRESHOLD = 0.18;
+  const SCROLL_IDLE_MS = 260;
+  const EVAL_DEBOUNCE_MS = 450;
+  const MAX_QUEUED_ROOTS = 40;
+  const MAX_BG_CHECKS_PER_BATCH = 300;
+  const MAX_SVGS_PER_BATCH = 24;
+  const MAX_SVG_SHAPES = 48;
+  const MAX_MENU_CONTAINERS = 24;
+  const MAX_MENU_DESCENDANTS = 80;
 
   let enabled = false;
   let observer = null;
   let evalTimer = null;
   let mediaObserver = null;
   let mediaTimer = null;
+  let idleHandle = null;
   let pendingMediaRoots = null;
+  let scrollingUntil = 0;
+  let scrollListenerActive = false;
+
+  const hasIdleCallback = typeof window.requestIdleCallback === "function";
+
+  function onScroll() {
+    scrollingUntil = Date.now() + SCROLL_IDLE_MS;
+  }
+
+  function startScrollListener() {
+    if (scrollListenerActive) return;
+    scrollListenerActive = true;
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+
+  function stopScrollListener() {
+    if (!scrollListenerActive) return;
+    scrollListenerActive = false;
+    window.removeEventListener("scroll", onScroll, { passive: true });
+    scrollingUntil = 0;
+  }
+
+  function isActivelyScrolling() {
+    return Date.now() < scrollingUntil;
+  }
+
+  function isSkippableAdOrMeta(el) {
+    if (!el || el.nodeType !== 1) return true;
+    const tag = el.tagName;
+    if (tag && SKIP_TAGS[tag]) return true;
+    const id = el.id;
+    if (id && (id.indexOf("google_ads") === 0 || id.indexOf("div-gpt-ad") === 0)) {
+      return true;
+    }
+    return false;
+  }
 
   function isDarkReaderActive() {
     const html = document.documentElement;
@@ -160,7 +216,7 @@
   function getEffectiveElementBgLuminance(el) {
     let cur = el;
     let steps = 0;
-    while (cur && cur.nodeType === 1 && steps < 12) {
+    while (cur && cur.nodeType === 1 && steps < 10) {
       try {
         const lum = parseRgbaLuminance(getComputedStyle(cur).backgroundColor);
         if (lum !== null) return lum;
@@ -169,6 +225,29 @@
       steps++;
     }
     return 1.0; // Page root is forced to #ffffff before inversion
+  }
+
+  function isTinySvg(svg) {
+    // Check explicit width/height/viewBox attributes before forcing layout.
+    const wAttr = parseFloat(svg.getAttribute("width"));
+    const hAttr = parseFloat(svg.getAttribute("height"));
+    if (!Number.isNaN(wAttr) && !Number.isNaN(hAttr) && wAttr > 0 && hAttr > 0) {
+      return wAttr < 16 || hAttr < 16;
+    }
+    const vb = svg.getAttribute("viewBox");
+    if (vb) {
+      const parts = vb.trim().split(/[\s,]+/).map(parseFloat);
+      if (parts.length === 4 && !Number.isNaN(parts[2]) && !Number.isNaN(parts[3])) {
+        if (parts[2] > 0 && parts[3] > 0 && (parts[2] < 16 || parts[3] < 16)) return true;
+        return false;
+      }
+    }
+    try {
+      const rect = svg.getBoundingClientRect();
+      return rect.width < 16 || rect.height < 16;
+    } catch (_) {
+      return false;
+    }
   }
 
   /**
@@ -183,7 +262,7 @@
       if (root.matches && root.matches(MENU_QUERY)) candidates.push(root);
       if (root.querySelectorAll) {
         const found = root.querySelectorAll(MENU_QUERY);
-        const limit = Math.min(found.length, 120);
+        const limit = Math.min(found.length, MAX_MENU_CONTAINERS);
         for (let i = 0; i < limit; i++) candidates.push(found[i]);
       }
     } catch (_) {
@@ -201,7 +280,7 @@
         }
         nodes = [container];
         const descendants = container.querySelectorAll("a, button, li, span, div, p, label");
-        const limit = Math.min(descendants.length, 250);
+        const limit = Math.min(descendants.length, MAX_MENU_DESCENDANTS);
         for (let i = 0; i < limit; i++) nodes.push(descendants[i]);
       } catch (_) {
         continue;
@@ -221,7 +300,6 @@
           const bgLum = getEffectiveElementBgLuminance(el);
           if (fgLum === null || bgLum === null) continue;
           if (Math.abs(fgLum - bgLum) < LOW_CONTRAST_THRESHOLD) {
-            // Pre-filter colour: light bg inverts dark, so use dark ink (#111111 -> #ededed).
             el.setAttribute(COLOR_FIX_ATTR, bgLum >= 0.5 ? "light-bg" : "dark-bg");
           }
         } catch (_) {}
@@ -237,11 +315,10 @@
     if (!svg || svg.hasAttribute(SVG_SCANNED_ATTR)) return;
     svg.setAttribute(SVG_SCANNED_ATTR, "1");
     if (svg.classList.contains(REINVERT_CLASS) || isInsideReinvertedWrapper(svg)) return;
+    if (isTinySvg(svg)) return;
     try {
-      const rect = svg.getBoundingClientRect();
-      if (rect.width < 16 || rect.height < 16) return;
       const shapes = svg.querySelectorAll("path, circle, ellipse, rect, polygon, polyline, line, text, use");
-      const limit = Math.min(shapes.length, 160);
+      const limit = Math.min(shapes.length, MAX_SVG_SHAPES);
       for (let i = 0; i < limit; i++) {
         const cs = getComputedStyle(shapes[i]);
         if (hasChroma(cs.fill) || hasChroma(cs.stroke)) {
@@ -258,7 +335,7 @@
    * background-image contains url(...) to keep those images un-inverted.
    */
   function markLeafBackground(el) {
-    if (!el || el.nodeType !== 1) return;
+    if (!el || isSkippableAdOrMeta(el)) return;
     if (el === document.documentElement || el === document.body) return;
     if (el.children.length > 0) return;
     if (el.classList.contains(REINVERT_CLASS)) return;
@@ -272,26 +349,104 @@
     } catch (_) {}
   }
 
-  function markSubtree(root) {
-    if (!root || root.nodeType !== 1) return;
+  function markSubtree(root, budget) {
+    if (!root || isSkippableAdOrMeta(root)) return;
     if (!enabled || isDarkReaderActive() || declaresNativeDark()) return;
     const tag = root.tagName ? root.tagName.toLowerCase() : "";
-    if (tag === "svg") markColoredSvg(root);
-    markLeafBackground(root);
+    if (tag === "svg" && budget.svgs > 0) {
+      budget.svgs--;
+      markColoredSvg(root);
+    }
+    if (budget.bg > 0) {
+      budget.bg--;
+      markLeafBackground(root);
+    }
     if (!root.querySelectorAll) return;
 
-    const svgs = root.querySelectorAll("svg");
-    const svgLimit = Math.min(svgs.length, 80);
-    for (let i = 0; i < svgLimit; i++) markColoredSvg(svgs[i]);
+    if (budget.svgs > 0) {
+      const svgs = root.querySelectorAll("svg");
+      const svgLimit = Math.min(svgs.length, budget.svgs);
+      for (let i = 0; i < svgLimit; i++) {
+        budget.svgs--;
+        markColoredSvg(svgs[i]);
+      }
+    }
 
-    const nodes = root.querySelectorAll("*");
-    const nodeLimit = Math.min(nodes.length, 2500);
-    for (let i = 0; i < nodeLimit; i++) {
-      const el = nodes[i];
-      if (el.children.length === 0) markLeafBackground(el);
+    if (budget.bg > 0) {
+      const nodes = root.querySelectorAll("*");
+      for (let i = 0; i < nodes.length && budget.bg > 0; i++) {
+        const el = nodes[i];
+        if (el.children.length === 0 && !isSkippableAdOrMeta(el)) {
+          budget.bg--;
+          markLeafBackground(el);
+        }
+      }
     }
 
     fixMenuTextContrast(root);
+  }
+
+  function cancelPendingMediaFlush() {
+    if (mediaTimer) {
+      clearTimeout(mediaTimer);
+      mediaTimer = null;
+    }
+    if (idleHandle !== null && typeof window.cancelIdleCallback === "function") {
+      window.cancelIdleCallback(idleHandle);
+      idleHandle = null;
+    }
+  }
+
+  function flushPendingMedia() {
+    mediaTimer = null;
+    idleHandle = null;
+    if (!enabled || !pendingMediaRoots || pendingMediaRoots.length === 0) {
+      pendingMediaRoots = null;
+      return;
+    }
+    if (isActivelyScrolling()) {
+      scheduleMediaFlush();
+      return;
+    }
+    const roots = pendingMediaRoots;
+    pendingMediaRoots = null;
+    const budget = { bg: MAX_BG_CHECKS_PER_BATCH, svgs: MAX_SVGS_PER_BATCH };
+    for (let i = 0; i < roots.length; i++) {
+      if (budget.bg <= 0 && budget.svgs <= 0) break;
+      const root = roots[i];
+      if (!root || !root.isConnected) continue;
+      markSubtree(root, budget);
+    }
+  }
+
+  function scheduleMediaFlush() {
+    if (mediaTimer || idleHandle !== null || !pendingMediaRoots) return;
+    const waitMs = Math.max(180, scrollingUntil - Date.now());
+    mediaTimer = setTimeout(() => {
+      mediaTimer = null;
+      if (!enabled || !pendingMediaRoots) return;
+      if (isActivelyScrolling()) {
+        scheduleMediaFlush();
+        return;
+      }
+      if (hasIdleCallback) {
+        idleHandle = window.requestIdleCallback(flushPendingMedia, { timeout: 600 });
+      } else {
+        flushPendingMedia();
+      }
+    }, waitMs);
+  }
+
+  function queueMediaRoot(node) {
+    if (!node || isSkippableAdOrMeta(node)) return;
+    if (!pendingMediaRoots) pendingMediaRoots = [];
+    if (pendingMediaRoots.length >= MAX_QUEUED_ROOTS) return;
+    // Dedupe nested roots so a parent and its children are not scanned twice.
+    for (let i = 0; i < pendingMediaRoots.length; i++) {
+      const existing = pendingMediaRoots[i];
+      if (existing === node || (existing.contains && existing.contains(node))) return;
+    }
+    pendingMediaRoots.push(node);
   }
 
   function stopMediaObserver() {
@@ -299,53 +454,30 @@
       mediaObserver.disconnect();
       mediaObserver = null;
     }
-    if (mediaTimer) {
-      clearTimeout(mediaTimer);
-      mediaTimer = null;
-    }
+    cancelPendingMediaFlush();
+    stopScrollListener();
     pendingMediaRoots = null;
   }
 
   function startMediaObserver() {
     if (mediaObserver || !document.documentElement) return;
+    startScrollListener();
     mediaObserver = new MutationObserver((mutations) => {
       if (!enabled) return;
-      for (const m of mutations) {
-        if (m.type === "attributes") {
-          const target = m.target;
-          if (!target || target.nodeType !== 1) continue;
-          let isMenu = false;
-          try {
-            isMenu = target.matches && target.matches(MENU_QUERY);
-          } catch (_) {}
-          if (!isMenu) continue;
-          if (!pendingMediaRoots) pendingMediaRoots = [];
-          if (pendingMediaRoots.length < 200 && !pendingMediaRoots.includes(target)) {
-            pendingMediaRoots.push(target);
-          }
-          continue;
-        }
-        if (!m.addedNodes || m.addedNodes.length === 0) continue;
-        for (const n of m.addedNodes) {
-          if (n.nodeType !== 1) continue;
-          if (!pendingMediaRoots) pendingMediaRoots = [];
-          if (pendingMediaRoots.length < 200) pendingMediaRoots.push(n);
+      for (let m = 0; m < mutations.length; m++) {
+        const added = mutations[m].addedNodes;
+        if (!added || added.length === 0) continue;
+        for (let i = 0; i < added.length; i++) {
+          const n = added[i];
+          if (n.nodeType === 1) queueMediaRoot(n);
         }
       }
-      if (!pendingMediaRoots || mediaTimer) return;
-      mediaTimer = setTimeout(() => {
-        mediaTimer = null;
-        const roots = pendingMediaRoots;
-        pendingMediaRoots = null;
-        if (!enabled || !roots) return;
-        for (const root of roots) markSubtree(root);
-      }, 140);
+      if (pendingMediaRoots) scheduleMediaFlush();
     });
+    // Observe childList only — avoids firing on every ad/animation class or style tick.
     mediaObserver.observe(document.documentElement, {
       childList: true,
       subtree: true,
-      attributes: true,
-      attributeFilter: ["class", "style"],
     });
   }
 
@@ -378,12 +510,19 @@
       created = true;
     }
     startMediaObserver();
-    if (created) markSubtree(document.body || document.documentElement);
+    if (created) {
+      const root = document.body || document.documentElement;
+      markSubtree(root, { bg: MAX_BG_CHECKS_PER_BATCH, svgs: MAX_SVGS_PER_BATCH });
+    }
   }
 
   function evaluate() {
     if (!enabled || !document.documentElement) {
       removeStyle();
+      return;
+    }
+    if (isActivelyScrolling()) {
+      scheduleEvaluate(EVAL_DEBOUNCE_MS);
       return;
     }
     if (isDarkReaderActive() || declaresNativeDark()) {
@@ -406,8 +545,13 @@
 
   function startObserver() {
     if (observer || !document.documentElement) return;
-    observer = new MutationObserver(() => scheduleEvaluate(120));
-    const opts = { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-color-mode", "data-darkreader-mode"] };
+    observer = new MutationObserver(() => scheduleEvaluate(EVAL_DEBOUNCE_MS));
+    // Drop inline "style" to avoid full-page restyle flashes when ads toggle
+    // scroll-lock or layout styles on html/body.
+    const opts = {
+      attributes: true,
+      attributeFilter: ["class", "data-theme", "data-color-mode", "data-darkreader-mode"],
+    };
     observer.observe(document.documentElement, opts);
     if (document.body) {
       observer.observe(document.body, opts);

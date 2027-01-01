@@ -84,7 +84,8 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
     final borderColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFEDF0F5);
     final fgColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
-    final isDownloading = _task.status == DownloadStatus.downloading || _task.status == DownloadStatus.connecting;
+    final isFinalizing = _task.status == DownloadStatus.finalizing;
+    final isDownloading = _task.status == DownloadStatus.downloading || _task.status == DownloadStatus.connecting || isFinalizing;
 
     return Scaffold(
       backgroundColor: scaffoldBg,
@@ -117,7 +118,7 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 100.0),
+        padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 24.0),
         children: [
           _buildHeroCard(cardBg, borderColor, fgColor, subColor, isDark),
           const SizedBox(height: 20.0),
@@ -130,7 +131,7 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
           _buildSourceCard(cardBg, borderColor, fgColor, subColor),
         ],
       ),
-      bottomSheet: DownloadDetailComponents.buildBottomActionBar(
+      bottomNavigationBar: DownloadDetailComponents.buildBottomActionBar(
         context: context,
         scaffoldBg: scaffoldBg,
         borderColor: borderColor,
@@ -139,15 +140,18 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
         isDownloading: isDownloading,
         isCompleted: _task.status == DownloadStatus.completed,
         isQueued: _task.status == DownloadStatus.queued,
-        onTogglePlayPause: () {
-          if (_task.status == DownloadStatus.completed) {
-            _service.resumeDownload(_task.id);
-          } else if (isDownloading || _task.status == DownloadStatus.queued) {
-            _service.pauseDownload(_task.id);
-          } else {
-            _service.resumeDownload(_task.id);
-          }
-        },
+        isFinalizing: isFinalizing,
+        onTogglePlayPause: isFinalizing
+            ? null
+            : () {
+                if (_task.status == DownloadStatus.completed) {
+                  _service.resumeDownload(_task.id);
+                } else if (isDownloading || _task.status == DownloadStatus.queued) {
+                  _service.pauseDownload(_task.id);
+                } else {
+                  _service.resumeDownload(_task.id);
+                }
+              },
         onShare: () => DownloadShareModal.shareTask(context, _task),
         onDelete: _deleteTask,
       ),
@@ -212,7 +216,11 @@ class _DirectDownloadDetailsScreenState extends State<DirectDownloadDetailsScree
                 ],
               ),
               const SizedBox(height: 8.0),
-              DownloadDetailComponents.buildProgressBar(progress: _task.progress, isDark: isDark),
+              DownloadDetailComponents.buildProgressBar(
+                progress: _task.progress,
+                isDark: isDark,
+                indeterminate: _task.status == DownloadStatus.finalizing,
+              ),
               if (_task.status == DownloadStatus.failed && (_task.errorMessage?.trim().isNotEmpty ?? false)) ...[
                 const SizedBox(height: 12.0),
                 Container(

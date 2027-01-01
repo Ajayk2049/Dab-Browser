@@ -279,6 +279,7 @@ object BackupFileHelper {
                 val activeStatuses = setOf(
                     DownloadStatus.DOWNLOADING,
                     DownloadStatus.CONNECTING,
+                    DownloadStatus.FINALIZING,
                     DownloadStatus.QUEUED,
                     DownloadStatus.PENDING,
                 )

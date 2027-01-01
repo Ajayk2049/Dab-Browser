@@ -9,6 +9,7 @@ class SettingsRowItem {
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool isSelected;
+  final bool isExpanded;
 
   const SettingsRowItem({
     this.icon,
@@ -18,6 +19,7 @@ class SettingsRowItem {
     this.trailing,
     this.onTap,
     this.isSelected = false,
+    this.isExpanded = false,
   });
 }
 
@@ -110,62 +112,70 @@ class _SettingsRow extends StatelessWidget {
                   ),
                 )
               : null,
-          child: Row(
-            children: [
-              if (item.customLeading != null)
-                item.customLeading!
-              else
-                Container(
-                  width: 38.0,
-                  height: 38.0,
-                  decoration: BoxDecoration(
-                    color: iconBoxBg,
-                    borderRadius: BorderRadius.circular(10.0),
-                    border: Border.all(color: iconBoxBorder, width: 1.0),
-                  ),
-                  child: Center(
-                    child: Icon(
-                      item.icon ?? Icons.circle,
-                      size: 19.0,
-                      color: iconColor,
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: Row(
+              crossAxisAlignment:
+                  item.isExpanded ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+              children: [
+                if (item.customLeading != null)
+                  item.customLeading!
+                else
+                  Container(
+                    width: 38.0,
+                    height: 38.0,
+                    decoration: BoxDecoration(
+                      color: iconBoxBg,
+                      borderRadius: BorderRadius.circular(10.0),
+                      border: Border.all(color: iconBoxBorder, width: 1.0),
                     ),
-                  ),
-                ),
-              const SizedBox(width: 12.0),
-              // Two-line Text Column
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 14.0,
-                        fontWeight: FontWeight.w600,
-                        color: titleColor,
-                        height: 1.2,
+                    child: Center(
+                      child: Icon(
+                        item.icon ?? Icons.circle,
+                        size: 19.0,
+                        color: iconColor,
                       ),
                     ),
-                    const SizedBox(height: 2.0),
-                    Text(
-                      item.subtitle,
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 11.0,
-                        color: subColor,
-                        height: 1.2,
+                  ),
+                const SizedBox(width: 12.0),
+                // Two-line / expandable text column
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 14.0,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                          height: 1.2,
+                        ),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                      const SizedBox(height: 2.0),
+                      Text(
+                        item.subtitle,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 11.0,
+                          color: subColor,
+                          height: item.isExpanded ? 1.35 : 1.2,
+                        ),
+                        maxLines: item.isExpanded ? null : 1,
+                        overflow:
+                            item.isExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8.0),
-              if (item.trailing != null) item.trailing!,
-            ],
+                const SizedBox(width: 8.0),
+                if (item.trailing != null) item.trailing!,
+              ],
+            ),
           ),
         ),
       ),

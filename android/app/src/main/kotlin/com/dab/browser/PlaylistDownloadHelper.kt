@@ -84,6 +84,7 @@ object PlaylistDownloadHelper {
         val totalSegCount = (primaryTrack.segments.size + (audioTrack?.segments?.size ?: 0)).coerceAtLeast(1)
 
         task.status = DownloadStatus.DOWNLOADING
+        task.statusDetail = null
         onProgress()
 
         val vDir = File(segRoot, "track0").apply { mkdirs() }
@@ -140,20 +141,33 @@ object PlaylistDownloadHelper {
             throw Exception("HLS segment failed: ${err.message ?: err.javaClass.simpleName}", err)
         }
 
+        task.status = DownloadStatus.FINALIZING
+        task.statusDetail = "Combining stream parts..."
+        task.speedBytesPerSec = 0L
+        onProgress()
+
         val track0File = File(segRoot, "track0.part")
         assembleTrack(vDir, primaryTrack, track0File)
 
         if (audioTrack != null && aDir != null) {
             val track1File = File(segRoot, "track1.part")
             assembleTrack(aDir, audioTrack, track1File)
-            task.speedBytesPerSec = 0L; onProgress()
+            task.status = DownloadStatus.FINALIZING
+            task.statusDetail = "Merging audio & video..."
+            task.speedBytesPerSec = 0L
+            onProgress()
             val mux = MediaMuxerHelper.mux(track0File, track1File, destFile)
             if (!mux.success) throw Exception("Playlist mux failed: ${mux.reason}")
         } else {
-            task.speedBytesPerSec = 0L; onProgress()
+            task.status = DownloadStatus.FINALIZING
+            task.statusDetail = "Converting to MP4..."
+            task.speedBytesPerSec = 0L
+            onProgress()
             val remux = MediaMuxerHelper.remuxToMp4(track0File, destFile)
             if (!remux.success) {
                 Log.w(TAG, "MP4 remux failed (${remux.reason}), keeping raw .ts/.m4a container")
+                task.statusDetail = "Saving file..."
+                onProgress()
                 val fallbackExt = if (isAudioOnly) "aac" else "ts"
                 val fbFile = File("${destFile.path.substringBeforeLast('.')}.$fallbackExt")
                 track0File.copyTo(fbFile, overwrite = true)

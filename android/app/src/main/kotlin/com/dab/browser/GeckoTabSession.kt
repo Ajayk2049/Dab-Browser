@@ -28,6 +28,7 @@ class GeckoTabSession(
     initialUrl: String?,
     openImmediately: Boolean = true,
     val persistKey: String? = null,
+    restoreSavedState: Boolean = false,
 ) : MethodChannel.MethodCallHandler {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -93,7 +94,7 @@ class GeckoTabSession(
 
         if (openImmediately && !initialUrl.isNullOrEmpty()) {
             if (GeckoTabSessionDelegates.isDisplayableWebUrl(initialUrl)) requestedUrl = initialUrl
-            val restored = if (!isPrivateMode && !persistKey.isNullOrBlank()) {
+            val restored = if (restoreSavedState && !isPrivateMode && !persistKey.isNullOrBlank()) {
                 SessionStateStore.load(appContext, persistKey)
             } else {
                 null
@@ -409,6 +410,23 @@ class GeckoTabSession(
             }
             "reload", "retry" -> {
                 retryNavigation()
+                result.success(true)
+            }
+            "restoreCommittedUrl" -> {
+                val url = call.argument<String>("url") ?: ""
+                if (url.isNotEmpty()) {
+                    currentPageUrl = url
+                    requestedUrl = url
+                    loadFailed = false
+                    loadInProgress = false
+                    committedOk = true
+                    if (!ensureSessionOpen()) {
+                        result.error("SESSION_CLOSED", "Unable to reopen GeckoSession", null)
+                        return
+                    }
+                    hostViewRef?.get()?.onSessionWillLoad(this)
+                    session.loadUri(url)
+                }
                 result.success(true)
             }
             "stop" -> {

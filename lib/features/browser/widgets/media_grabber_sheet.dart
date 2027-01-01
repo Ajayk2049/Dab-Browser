@@ -40,7 +40,8 @@ class DetectedMedia {
 class MediaGrabberSheet extends StatefulWidget {
   final List<DetectedMedia> items;
   final List<DetectedMedia> previews;
-  const MediaGrabberSheet({super.key, required this.items, this.previews = const []});
+  final ValueChanged<DetectedMedia>? onDownloadStarted;
+  const MediaGrabberSheet({super.key, required this.items, this.previews = const [], this.onDownloadStarted});
 
   @override
   State<MediaGrabberSheet> createState() => _MediaGrabberSheetState();
@@ -66,6 +67,7 @@ class _MediaGrabberSheetState extends State<MediaGrabberSheet> {
   Future<void> _startDownload(BuildContext context, DetectedMedia media) async {
     final navigator = Navigator.of(context);
     final hostContext = navigator.context;
+    final onDownloadStarted = widget.onDownloadStarted;
     navigator.pop();
     final rawFmt = media.format?.toLowerCase();
     final mappedFmt = switch (rawFmt) { 'hls' => 'm3u8', 'dash' => 'mpd', _ => rawFmt };
@@ -78,7 +80,10 @@ class _MediaGrabberSheetState extends State<MediaGrabberSheet> {
     final qTag = media.quality?.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
     final withQ = (qTag != null && qTag.isNotEmpty) ? '$baseTitle ($qTag)' : baseTitle;
     final suggested = withQ.isNotEmpty ? '$withQ.$ext' : null;
-    await AddDownloadDialog.show(hostContext, initialUrl: media.url, audioUrl: media.audioUrl, audioBytes: media.audioBytes, referer: media.referer, suggestedFileName: suggested, totalBytes: media.totalBytes, videoId: media.videoId, videoItag: media.videoItag, audioItag: media.audioItag, mediaType: media.type, headers: media.headers);
+    final started = await AddDownloadDialog.show(hostContext, initialUrl: media.url, audioUrl: media.audioUrl, audioBytes: media.audioBytes, referer: media.referer, suggestedFileName: suggested, totalBytes: media.totalBytes, videoId: media.videoId, videoItag: media.videoItag, audioItag: media.audioItag, mediaType: media.type, headers: media.headers);
+    if (started == true) {
+      onDownloadStarted?.call(media);
+    }
   }
 
   IconData _iconForType(DetectedMedia item) {

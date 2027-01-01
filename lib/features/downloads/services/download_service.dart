@@ -217,6 +217,11 @@ class DownloadService {
     _taskStreamCtrl.add(_pendingTask(p ?? _YouTubePending('', '', null, '', '', null, 0, true), taskId, DownloadStatus.failed).copyWith(errorMessage: err));
   }
 
+  static bool _isPlaylistUrl(String url) {
+    final clean = url.split('#').first.split('?').first.toLowerCase();
+    return clean.endsWith('.m3u8') || clean.endsWith('.mpd');
+  }
+
   Future<bool> startDownload({
     required String taskId, required String url, required String destinationPath, int segmentsCount = 8,
     bool startNow = true, String? referer, int? totalBytes, String? audioUrl, int? audioBytes,
@@ -227,8 +232,9 @@ class DownloadService {
     try {
       await setMaxConcurrentDownloads(DownloadPreferencesService.instance.maxConcurrent);
     } catch (_) {}
-    final vId = videoId ?? YoutubeGrabberService.extractVideoId(url, referer: referer);
-    final isYt = vId != null || url.contains('googlevideo.com') || audioUrl != null;
+    final isPlaylist = _isPlaylistUrl(url);
+    final vId = isPlaylist ? null : (videoId ?? YoutubeGrabberService.extractVideoId(url, referer: referer));
+    final isYt = !isPlaylist && (vId != null || url.contains('googlevideo.com'));
 
     if (isYt && vId != null && !audioOnly) {
       final pending = _YouTubePending(

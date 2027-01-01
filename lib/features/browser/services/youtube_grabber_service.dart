@@ -25,6 +25,19 @@ class YoutubeGrabberService {
         !lower.contains('youtube.com/feed');
   }
 
+  static final RegExp _videoIdRe = RegExp(r'^[a-zA-Z0-9_-]{11}$');
+
+  static bool _isYouTubeHost(String host) {
+    final h = host.toLowerCase();
+    return h == 'youtube.com' ||
+        h.endsWith('.youtube.com') ||
+        h == 'youtu.be' ||
+        h == 'youtube-nocookie.com' ||
+        h.endsWith('.youtube-nocookie.com') ||
+        h == 'googlevideo.com' ||
+        h.endsWith('.googlevideo.com');
+  }
+
   static final Map<String, String> knownVideoIds = {};
   static void recordVideoId(String url, String id) {
     if (knownVideoIds.length >= 32) knownVideoIds.remove(knownVideoIds.keys.first);
@@ -38,19 +51,30 @@ class YoutubeGrabberService {
 
     for (final target in [referer, url, finalUrl]) {
       if (target == null || target.isEmpty) continue;
-      if (target.length == 11 && RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(target)) return target;
+      if (_videoIdRe.hasMatch(target)) return target;
       final uri = Uri.tryParse(target);
-      if (uri == null) continue;
-      if (uri.queryParameters.containsKey('v')) return uri.queryParameters['v'];
-      if (uri.host.contains('youtu.be') && uri.pathSegments.isNotEmpty) return uri.pathSegments.last;
-      if ((uri.pathSegments.contains('shorts') || uri.pathSegments.contains('embed')) && uri.pathSegments.isNotEmpty) {
-        return uri.pathSegments.last;
+      if (uri == null || !_isYouTubeHost(uri.host)) continue;
+
+      final host = uri.host.toLowerCase();
+      String? candidate;
+      if (uri.queryParameters.containsKey('v')) {
+        candidate = uri.queryParameters['v'];
+      } else if (host == 'youtu.be' && uri.pathSegments.isNotEmpty) {
+        candidate = uri.pathSegments.last;
+      } else if ((host == 'youtube.com' ||
+              host.endsWith('.youtube.com') ||
+              host == 'youtube-nocookie.com' ||
+              host.endsWith('.youtube-nocookie.com')) &&
+          (uri.pathSegments.contains('shorts') || uri.pathSegments.contains('embed')) &&
+          uri.pathSegments.isNotEmpty) {
+        candidate = uri.pathSegments.last;
+      } else if (host == 'googlevideo.com' || host.endsWith('.googlevideo.com')) {
+        final idParam = uri.queryParameters['id'];
+        if (idParam != null && idParam.isNotEmpty) {
+          candidate = idParam.startsWith('o-') ? idParam.substring(2) : idParam;
+        }
       }
-      final idParam = uri.queryParameters['id'];
-      if (idParam != null && idParam.isNotEmpty) {
-        final stripped = idParam.startsWith('o-') ? idParam.substring(2) : idParam;
-        if (stripped.length == 11) return stripped;
-      }
+      if (candidate != null && _videoIdRe.hasMatch(candidate)) return candidate;
     }
     return null;
   }
