@@ -27,7 +27,7 @@ pub const CSS_OVERLAYS: &str = r#"
   html[data-theme="light"] .menu-quick-btn.adblock-quick.enabled > span:last-child {
     color: #55843A;
   }
-  .overlay-stage-mark { width: 170px; height: 170px; object-fit: contain; opacity: 0.055; filter: var(--logo-filter); }
+  .overlay-stage-mark { width: 170px; height: 170px; object-fit: contain; opacity: 0.06; filter: none; }
 
   /* ── Modal Foundation ─────────────────────────────────────────────── */
   .modal-backdrop {

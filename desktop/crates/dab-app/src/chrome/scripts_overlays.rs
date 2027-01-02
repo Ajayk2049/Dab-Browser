@@ -244,6 +244,7 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
       if ($('confirmModal').classList.contains('open')) { closeConfirm(); return; }
       if ($('grabberBackdrop')?.classList.contains('open')) { closeGrabber(); return; }
       if ($('tabCtxBackdrop')?.classList.contains('open')) { closeTabCtxMenu(); return; }
+      if ($('tabSearchBackdrop')?.classList.contains('open')) { closeTabSearch(); return; }
       if ($('engineBackdrop')?.classList.contains('open')) { closeEnginePicker(); return; }
       if ($('findBackdrop')?.classList.contains('open')) { closeFindBar(); return; }
       if ($('suggestBackdrop')?.classList.contains('open')) { closeOmniSuggest(); return; }
@@ -257,6 +258,7 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
     if (e.key === 'F5') { e.preventDefault(); send('reload'); return; }
     if (e.ctrlKey && e.shiftKey && key === 'n') { e.preventDefault(); send('new_tab', { is_private: true }); return; }
     if (e.ctrlKey && e.shiftKey && key === 't') { e.preventDefault(); reopenClosedTab(); return; }
+    if (e.ctrlKey && e.shiftKey && key === 'a') { e.preventDefault(); openTabSearch(); return; }
     if (e.ctrlKey && e.shiftKey && key === 'b') { e.preventDefault(); toggleBookmarksBar(); return; }
     if (e.ctrlKey && e.shiftKey && key === 'o') { e.preventDefault(); openLibrary('bookmarks'); return; }
     if (e.ctrlKey && e.shiftKey && e.key === 'Tab') { e.preventDefault(); switchRelativeTab(-1); return; }
@@ -303,6 +305,12 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
       }
     }
   }, 500);
+
+  document.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    adjustZoom(e.deltaY < 0 ? 10 : -10);
+  }, { passive: false });
 
   hydrateIcons();
   syncDlSourceUi();

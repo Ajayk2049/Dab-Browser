@@ -66,7 +66,7 @@ pub const CSS_SETTINGS: &str = r#"
   .settings-nav-item.active { background: var(--surface); box-shadow: inset 2px 0 0 var(--brand); }
   .settings-nav-ico { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--on-muted); flex-shrink: 0; }
   .settings-nav-item.active .settings-nav-ico { color: var(--brand); }
-  .nav-logo { width: 18px; height: 18px; object-fit: contain; filter: none; background: #FFFFFF; border-radius: 4px; padding: 1px; }
+  .nav-logo { width: 20px; height: 20px; object-fit: contain; filter: none; background: transparent; }
   .settings-nav-text { flex: 1; min-width: 0; }
   .settings-nav-text strong { display: block; font-size: 12px; font-weight: 600; letter-spacing: -0.005em; }
   .settings-nav-text span {
@@ -139,7 +139,7 @@ pub const CSS_SETTINGS: &str = r#"
     width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
     color: var(--on-muted); flex-shrink: 0;
   }
-  .settings-row-ico.logo img { width: 19px; height: 19px; object-fit: contain; filter: none; background: #FFFFFF; border-radius: 4px; padding: 1px; }
+  .settings-row-ico.logo img { width: 21px; height: 21px; object-fit: contain; filter: none; background: transparent; }
   .settings-row-ico.engine-mark {
     width: 26px; height: 26px; border: 1px solid var(--outline-soft); border-radius: 4px;
     background: var(--surface); color: var(--on-surface);
@@ -226,10 +226,10 @@ pub const CSS_SETTINGS: &str = r#"
   }
   .about-brand-mark {
     width: 64px; height: 64px; border-radius: var(--r-lg); border: 1px solid var(--outline);
-    background: #FFFFFF; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    background: transparent; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     color: var(--brand);
   }
-  .about-brand-mark img { width: 42px; height: 42px; object-fit: contain; filter: none; }
+  .about-brand-mark img { width: 52px; height: 52px; object-fit: contain; filter: none; }
   .about-hero-text { min-width: 0; }
   .about-hero-text .hero-kicker { margin-bottom: 5px; }
   .about-hero h2 {

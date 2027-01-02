@@ -94,6 +94,7 @@ pub const MARKUP: &str = r##"
     <div class="find-bar" role="dialog" aria-label="Find in page" onclick="event.stopPropagation()">
       <span class="ph" data-ph="magnifying-glass" data-ph-size="14" style="color:var(--on-muted);flex-shrink:0;"></span>
       <input id="findInput" class="find-input" type="text" placeholder="Find in page…" autocomplete="off" spellcheck="false" oninput="runFind(true)" onkeydown="handleFindKey(event)" />
+      <span id="findCount" style="font-family:var(--mono);font-size:10.5px;color:var(--on-muted);white-space:nowrap;padding:0 4px;"></span>
       <span class="find-sep" aria-hidden="true"></span>
       <button type="button" class="find-btn" title="Previous match (Shift+Enter)" onclick="runFind(false)">
         <span class="ph" data-ph="caret-up" data-ph-size="13"></span>

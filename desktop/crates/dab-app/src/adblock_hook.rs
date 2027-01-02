@@ -23,6 +23,7 @@ mod win {
 
     struct CheckJob {
         id: u64,
+        tab_id: String,
         uri: String,
         source: String,
         request_type: &'static str,
@@ -46,8 +47,18 @@ mod win {
                         while let Ok(job) = rx.recv() {
                             let blocked =
                                 adblock.should_block(&job.uri, &job.source, job.request_type);
+                            let host = if blocked {
+                                url::Url::parse(&job.uri)
+                                    .ok()
+                                    .and_then(|u| u.host_str().map(str::to_string))
+                                    .unwrap_or_default()
+                            } else {
+                                String::new()
+                            };
                             let _ = proxy.send_event(AppEvent::AdblockDecision {
                                 id: job.id,
+                                tab_id: job.tab_id,
+                                host,
                                 blocked,
                             });
                         }
@@ -88,7 +99,12 @@ mod win {
     /// covering ALL resource contexts (restoring ping, event-source, media ads,
     /// and iframe subdocuments) while immediately skipping `FONT` and YouTube
     /// `googlevideo.com/videoplayback` segments before deferral.
-    pub fn install(webview: &wry::WebView, adblock: AdBlockEngine, proxy: EventLoopProxy<AppEvent>) {
+    pub fn install(
+        webview: &wry::WebView,
+        tab_id: String,
+        adblock: AdBlockEngine,
+        proxy: EventLoopProxy<AppEvent>,
+    ) {
         let controller = webview.controller();
         let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
             return;
@@ -168,6 +184,7 @@ mod win {
             if tx
                 .send(CheckJob {
                     id,
+                    tab_id: tab_id.clone(),
                     uri,
                     source,
                     request_type,
@@ -222,7 +239,12 @@ mod win {
 pub use win::{apply_decision, install};
 
 #[cfg(not(target_os = "windows"))]
-pub fn install(_webview: &wry::WebView, _adblock: AdBlockEngine, _proxy: EventLoopProxy<AppEvent>) {}
+pub fn install(
+    _webview: &wry::WebView,
+    _tab_id: String,
+    _adblock: AdBlockEngine,
+    _proxy: EventLoopProxy<AppEvent>,
+) {}
 
 #[cfg(not(target_os = "windows"))]
 pub fn apply_decision(_id: u64, _blocked: bool, _proxy: &EventLoopProxy<AppEvent>) {}

@@ -27,13 +27,13 @@ use tao::window::{Icon, Theme, WindowBuilder};
 use wry::{Rect, WebViewBuilder};
 
 fn load_brand_icon() -> Option<Icon> {
-    let bytes = include_bytes!("../../../../assets/images/splash_icon.png");
+    let bytes = include_bytes!("../../../icons/dab_desktop_icon.png");
     let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     let mut reader = decoder.read_info().ok()?;
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let raw = &buf[..info.buffer_size()];
-    let mut rgba: Vec<u8> = match info.color_type {
+    let rgba: Vec<u8> = match info.color_type {
         png::ColorType::Rgba => raw.to_vec(),
         png::ColorType::Rgb => raw
             .chunks_exact(3)
@@ -46,46 +46,6 @@ fn load_brand_icon() -> Option<Icon> {
         png::ColorType::Grayscale => raw.iter().flat_map(|&g| [g, g, g, 255]).collect(),
         _ => return None,
     };
-    // Always render the taskbar & window icon as a black face on a solid white
-    // rounded-square background regardless of system or app theme.
-    let (w, h) = (info.width, info.height);
-    let radius = (w.min(h) as f32) * 0.22;
-    let wf = w as f32;
-    let hf = h as f32;
-    for y in 0..h {
-        for x in 0..w {
-            let idx = ((y * w + x) * 4) as usize;
-            let dx = if (x as f32) < radius {
-                radius - x as f32 - 0.5
-            } else if (x as f32) > wf - radius {
-                x as f32 + 0.5 - (wf - radius)
-            } else {
-                0.0
-            };
-            let dy = if (y as f32) < radius {
-                radius - y as f32 - 0.5
-            } else if (y as f32) > hf - radius {
-                y as f32 + 0.5 - (hf - radius)
-            } else {
-                0.0
-            };
-            let dist = (dx * dx + dy * dy).sqrt();
-            if dist > radius {
-                rgba[idx] = 0;
-                rgba[idx + 1] = 0;
-                rgba[idx + 2] = 0;
-                rgba[idx + 3] = 0;
-                continue;
-            }
-            // Composite the icon alpha over pure white (#FFFFFF).
-            let a = rgba[idx + 3] as f32 / 255.0;
-            let inv = 1.0 - a;
-            rgba[idx] = (rgba[idx] as f32 * a + 255.0 * inv).round() as u8;
-            rgba[idx + 1] = (rgba[idx + 1] as f32 * a + 255.0 * inv).round() as u8;
-            rgba[idx + 2] = (rgba[idx + 2] as f32 * a + 255.0 * inv).round() as u8;
-            rgba[idx + 3] = ((radius - dist).clamp(0.0, 1.0) * 255.0).round() as u8;
-        }
-    }
     Icon::from_rgba(rgba, info.width, info.height).ok()
 }
 
@@ -229,7 +189,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     *control_flow = ControlFlow::WaitUntil(next_tick);
                 }
                 if now >= next_cleanup {
-                    if app_state.auto_close_inactive_tabs() > 0 {
+                    let closed = app_state.auto_close_inactive_tabs();
+                    let _slept = app_state.sleep_idle_tabs(20 * 60);
+                    if closed > 0 {
                         app_state.sync_layout(&window, &chrome);
                         app_state.push_state(&chrome);
                         app_state.save_session();

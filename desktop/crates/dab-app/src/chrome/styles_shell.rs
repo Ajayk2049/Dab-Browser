@@ -12,12 +12,12 @@ pub const CSS_SHELL: &str = r#"
     width: 24px; height: 24px; margin-bottom: 8px; margin-right: 6px;
     display: inline-flex; align-items: center; justify-content: center;
     flex-shrink: 0; cursor: default;
-    background: #FFFFFF; border-radius: 6px;
+    background: transparent; border-radius: 6px;
   }
-  .brand-mark img { width: 17px; height: 17px; object-fit: contain; filter: none; }
+  .brand-mark img { width: 22px; height: 22px; object-fit: contain; filter: none; }
   .brand-mark.lg {
-    width: 34px; height: 34px; margin: 0; padding: 5px;
-    border-radius: 8px; border: 1px solid var(--outline-soft); background: #FFFFFF;
+    width: 34px; height: 34px; margin: 0; padding: 2px;
+    border-radius: 8px; border: 1px solid var(--outline-soft); background: transparent;
     display: inline-flex; align-items: center; justify-content: center;
   }
   .brand-mark.lg img { width: 100%; height: 100%; object-fit: contain; display: block; filter: none; }

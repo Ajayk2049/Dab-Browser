@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use uuid::Uuid;
 
-struct ActiveTask {
-    cancel_flag: Arc<AtomicBool>,
-    item: Arc<Mutex<DownloadItem>>,
+pub(crate) struct ActiveTask {
+    pub(crate) cancel_flag: Arc<AtomicBool>,
+    pub(crate) item: Arc<Mutex<DownloadItem>>,
 }
 
 struct PendingJob {
@@ -27,13 +27,13 @@ struct PendingJob {
 /// with a bounded concurrent-download queue.
 #[derive(Clone)]
 pub struct DownloadManager {
-    client: Client,
-    default_dir: PathBuf,
-    tasks: Arc<Mutex<HashMap<String, ActiveTask>>>,
-    order: Arc<Mutex<Vec<String>>>,
+    pub(crate) client: Client,
+    pub(crate) default_dir: PathBuf,
+    pub(crate) tasks: Arc<Mutex<HashMap<String, ActiveTask>>>,
+    pub(crate) order: Arc<Mutex<Vec<String>>>,
     pending: Arc<Mutex<VecDeque<PendingJob>>>,
     pump_lock: Arc<Mutex<()>>,
-    running: Arc<AtomicUsize>,
+    pub(crate) running: Arc<AtomicUsize>,
     max_concurrent: Arc<AtomicUsize>,
 }
 
@@ -151,101 +151,8 @@ impl DownloadManager {
         Ok(initial)
     }
 
-    /// Downloads a video-only stream and an audio-only stream concurrently and
-    /// internally muxes them into a single playable file (`preferred_name`).
-    pub fn start_muxed_download(
-        &self,
-        video_url: &str,
-        audio_url: &str,
-        preferred_name: &str,
-    ) -> Result<DownloadItem, DownloadError> {
-        let v_url = video_url.trim();
-        let a_url = audio_url.trim();
-        if !(v_url.starts_with("http://") || v_url.starts_with("https://")) {
-            return Err(DownloadError::InvalidUrl(v_url.to_string()));
-        }
-        if !(a_url.starts_with("http://") || a_url.starts_with("https://")) {
-            return Err(DownloadError::InvalidUrl(a_url.to_string()));
-        }
-
-        let id = Uuid::new_v4().to_string();
-        let file_name = unique_filename(&self.default_dir, &sanitize_filename(preferred_name.trim()));
-        let save_path = self.default_dir.join(&file_name);
-
-        let initial = DownloadItem {
-            id: id.clone(),
-            url: v_url.to_string(),
-            file_name,
-            save_path: save_path.clone(),
-            total_bytes: None,
-            downloaded_bytes: 0,
-            speed_bps: 0,
-            connections: 1,
-            supports_ranges: false,
-            status: DownloadStatus::Queued,
-            error: None,
-        };
-
-        let cancel_flag = Arc::new(AtomicBool::new(false));
-        let item_arc = Arc::new(Mutex::new(initial.clone()));
-        self.tasks.lock().unwrap().insert(
-            id.clone(),
-            ActiveTask {
-                cancel_flag: cancel_flag.clone(),
-                item: item_arc.clone(),
-            },
-        );
-        self.order.lock().unwrap().insert(0, id);
-
-        let client = self.client.clone();
-        let v_owned = v_url.to_string();
-        let a_owned = a_url.to_string();
-        let manager = self.clone();
-        self.running.fetch_add(1, Ordering::SeqCst);
-
-        tokio::spawn(async move {
-            let res = crate::mux_worker::run_muxed_download(
-                client,
-                v_owned,
-                a_owned,
-                save_path.clone(),
-                cancel_flag.clone(),
-                item_arc.clone(),
-            )
-            .await;
-
-            let cleanup_final = {
-                let mut guard = item_arc.lock().unwrap();
-                guard.speed_bps = 0;
-                if cancel_flag.load(Ordering::Relaxed) {
-                    guard.status = DownloadStatus::Cancelled;
-                    true
-                } else {
-                    match res {
-                        Ok(()) => {
-                            guard.status = DownloadStatus::Completed;
-                            false
-                        }
-                        Err(e) => {
-                            guard.status = DownloadStatus::Failed;
-                            guard.error = Some(e.to_string());
-                            true
-                        }
-                    }
-                }
-            };
-            if cleanup_final {
-                let _ = tokio::fs::remove_file(&save_path).await;
-            }
-            manager.running.fetch_sub(1, Ordering::SeqCst);
-            manager.pump();
-        });
-
-        Ok(initial)
-    }
-
     /// Starts queued downloads while fewer than `max_concurrent` are running.
-    fn pump(&self) {
+    pub(crate) fn pump(&self) {
         let _guard = self.pump_lock.lock().unwrap();
         loop {
             let limit = self.max_concurrent.load(Ordering::SeqCst).max(1);
@@ -383,176 +290,5 @@ impl DownloadManager {
 
     pub fn has_active(&self) -> bool {
         self.active_count() > 0
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
-
-    #[tokio::test]
-    async fn downloads_parallel_ranges_with_custom_name() {
-        let data: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let payload = data.clone();
-        let server = tokio::spawn(async move {
-            loop {
-                let Ok((mut sock, _)) = listener.accept().await else {
-                    break;
-                };
-                let payload = payload.clone();
-                tokio::spawn(async move {
-                    let mut buf = vec![0u8; 4096];
-                    let n = sock.read(&mut buf).await.unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                    let is_head = req.starts_with("HEAD ");
-                    let mut status = "200 OK";
-                    let mut body = payload.clone();
-                    let mut content_range = None;
-                    if let Some(line) = req
-                        .lines()
-                        .find(|l| l.to_ascii_lowercase().starts_with("range:"))
-                    {
-                        if let Some((s, e)) = line
-                            .split('=')
-                            .nth(1)
-                            .and_then(|v| v.trim().split_once('-'))
-                        {
-                            let start: usize = s.parse().unwrap_or(0);
-                            let end: usize = e
-                                .parse()
-                                .unwrap_or(payload.len() - 1)
-                                .min(payload.len() - 1);
-                            if start <= end {
-                                body = payload[start..=end].to_vec();
-                                status = "206 Partial Content";
-                                content_range =
-                                    Some(format!("bytes {start}-{end}/{}", payload.len()));
-                            }
-                        }
-                    }
-                    let extra = content_range
-                        .map(|c| format!("Content-Range: {c}\r\n"))
-                        .unwrap_or_default();
-                    let head = format!(
-                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nContent-Disposition: attachment; filename=\"ignored.bin\"\r\n{extra}Connection: close\r\n\r\n",
-                        body.len()
-                    );
-                    let _ = sock.write_all(head.as_bytes()).await;
-                    if !is_head {
-                        let _ = sock.write_all(&body).await;
-                    }
-                    let _ = sock.shutdown().await;
-                });
-            }
-        });
-
-        let dir = std::env::temp_dir().join(format!("dab_dl_test_{}", uuid::Uuid::new_v4()));
-        let mgr = DownloadManager::new(dir.clone());
-        let item = mgr
-            .start_download_named(
-                &format!("http://{addr}/file.bin"),
-                4,
-                Some("custom.bin".into()),
-            )
-            .unwrap();
-        assert_eq!(item.file_name, "custom.bin");
-
-        let mut completed = false;
-        for _ in 0..120 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            if let Some(d) = mgr.list().first() {
-                if d.status == DownloadStatus::Completed {
-                    completed = true;
-                    break;
-                }
-                if d.status == DownloadStatus::Failed {
-                    panic!("download failed: {:?}", d.error);
-                }
-            }
-        }
-        assert!(completed, "download did not complete in time");
-        let saved = tokio::fs::read(dir.join("custom.bin")).await.unwrap();
-        assert_eq!(saved, data);
-        let _ = tokio::fs::remove_dir_all(&dir).await;
-        server.abort();
-    }
-
-    #[tokio::test]
-    async fn queues_downloads_above_concurrency_limit() {
-        use std::sync::atomic::AtomicUsize;
-
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let active_gets = Arc::new(AtomicUsize::new(0));
-        let peak_gets = Arc::new(AtomicUsize::new(0));
-        let counter = active_gets.clone();
-        let peak = peak_gets.clone();
-        let server = tokio::spawn(async move {
-            loop {
-                let Ok((mut sock, _)) = listener.accept().await else {
-                    break;
-                };
-                let counter = counter.clone();
-                let peak = peak.clone();
-                tokio::spawn(async move {
-                    let mut buf = vec![0u8; 2048];
-                    let n = sock.read(&mut buf).await.unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                    let is_head = req.starts_with("HEAD ");
-                    let body = b"12345678";
-                    let head = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                        body.len()
-                    );
-                    if is_head {
-                        let _ = sock.write_all(head.as_bytes()).await;
-                    } else {
-                        let now = counter.fetch_add(1, Ordering::SeqCst) + 1;
-                        peak.fetch_max(now, Ordering::SeqCst);
-                        tokio::time::sleep(Duration::from_millis(220)).await;
-                        let _ = sock.write_all(head.as_bytes()).await;
-                        let _ = sock.write_all(body).await;
-                        counter.fetch_sub(1, Ordering::SeqCst);
-                    }
-                    let _ = sock.shutdown().await;
-                });
-            }
-        });
-
-        let dir = std::env::temp_dir().join(format!("dab_dl_queue_{}", uuid::Uuid::new_v4()));
-        let mgr = DownloadManager::new(dir.clone());
-        mgr.set_max_concurrent(1);
-        let first = mgr
-            .start_download_named(&format!("http://{addr}/a.bin"), 1, Some("a.bin".into()))
-            .unwrap();
-        let second = mgr
-            .start_download_named(&format!("http://{addr}/b.bin"), 1, Some("b.bin".into()))
-            .unwrap();
-
-        tokio::time::sleep(Duration::from_millis(90)).await;
-        let statuses: HashMap<String, DownloadStatus> =
-            mgr.list().into_iter().map(|d| (d.id, d.status)).collect();
-        assert_eq!(statuses.get(&first.id), Some(&DownloadStatus::Downloading));
-        assert_eq!(statuses.get(&second.id), Some(&DownloadStatus::Queued));
-        assert_eq!(mgr.running_count(), 1);
-
-        let mut both_done = false;
-        for _ in 0..120 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            let items = mgr.list();
-            if items.len() == 2 && items.iter().all(|d| d.status == DownloadStatus::Completed) {
-                both_done = true;
-                break;
-            }
-        }
-        assert!(both_done, "queued downloads did not finish in time");
-        assert_eq!(peak_gets.load(Ordering::SeqCst), 1, "downloads overlapped");
-        assert_eq!(mgr.running_count(), 0);
-        let _ = tokio::fs::remove_dir_all(&dir).await;
-        server.abort();
     }
 }

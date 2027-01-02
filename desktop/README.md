@@ -80,8 +80,13 @@ cargo run -p dab-app -- https://example.com
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+T` / `Ctrl+Shift+N` | New tab / new private tab |
+| `Ctrl+Shift+T` | Reopen closed tab |
+| `Ctrl+Shift+A` | Search open & recently closed tabs |
 | `Ctrl+W` / `Ctrl+Tab` / `Ctrl+1..9` | Close tab / cycle tabs / jump to tab |
 | `Ctrl+L` (also `Ctrl+K`, `Ctrl+E`) | Focus address bar |
+| `Ctrl+F` | Find in page (with match count) |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / `Ctrl+Scroll` | Zoom in / out / reset |
+| `Ctrl+Shift+B` | Toggle bookmarks bar |
 | `Ctrl+R` / `F5` | Reload |
 | `Ctrl+D` | Bookmark current page |
 | `Ctrl+J` | Download Manager |

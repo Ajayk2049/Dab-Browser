@@ -49,20 +49,30 @@ pub fn preload_cached_engine(adblock: &AdBlockEngine) {
 /// Refreshes EasyList, EasyPrivacy, and uBlock Origin lists once per day in the
 /// background, hot-swaps the live engine, and persists the FlatBuffers cache.
 pub async fn refresh_in_background(adblock: AdBlockEngine, proxy: EventLoopProxy<AppEvent>) {
+    refresh_inner(adblock, proxy, false).await;
+}
+
+pub async fn force_refresh(adblock: AdBlockEngine, proxy: EventLoopProxy<AppEvent>) {
+    refresh_inner(adblock, proxy, true).await;
+}
+
+async fn refresh_inner(adblock: AdBlockEngine, proxy: EventLoopProxy<AppEvent>, force: bool) {
     let dir = DabStore::default_data_dir();
     let cache = dir.join(TEXT_CACHE_NAME);
     let bin = dir.join(BIN_CACHE_NAME);
     let meta = dir.join(META_CACHE_NAME);
 
-    let fresh = tokio::fs::metadata(&cache)
-        .await
-        .ok()
-        .and_then(|m| m.modified().ok())
-        .and_then(|modified| modified.elapsed().ok())
-        .is_some_and(|age| age.as_secs() < 24 * 60 * 60);
+    if !force {
+        let fresh = tokio::fs::metadata(&cache)
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age.as_secs() < 24 * 60 * 60);
 
-    if fresh {
-        return;
+        if fresh {
+            return;
+        }
     }
 
     let fetched = fetch_lists().await;

@@ -1,4 +1,5 @@
 pub mod default_rules;
+pub mod query_filter;
 
 use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
 use adblock::request::Request;

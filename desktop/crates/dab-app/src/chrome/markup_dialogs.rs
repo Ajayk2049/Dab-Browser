@@ -137,6 +137,7 @@ pub const MARKUP_DIALOGS: &str = r##"
           <div class="info-text">
             <strong id="pageInfoShieldTitle">Ad blocker</strong>
             <span id="pageInfoShieldNote">—</span>
+            <span id="pageInfoShieldHosts" style="display:block;margin-top:4px;font-family:var(--mono);font-size:10px;color:var(--on-muted);word-break:break-all;"></span>
           </div>
           <button type="button" class="pill-btn tonal sm" id="pageInfoShieldBtn" onclick="toggleSiteAdblock()">Pause on site</button>
         </div>

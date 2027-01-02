@@ -18,9 +18,19 @@ pub const SCRIPTS_BROWSING: &str = r##"
   function closeFindBar() {
     const bd = $('findBackdrop');
     if (bd) bd.classList.remove('open');
+    const c = $('findCount');
+    if (c) c.textContent = '';
     send('clear_find_in_page');
     setOverlay(false);
   }
+
+  window.__dabFindCount = function(active, total) {
+    const c = $('findCount');
+    if (!c) return;
+    const inp = $('findInput');
+    if (!inp || !inp.value) { c.textContent = ''; return; }
+    c.textContent = total > 0 ? `${active || 1} / ${total}` : '0 / 0';
+  };
 
   function runFind(forward = true) {
     const inp = $('findInput');

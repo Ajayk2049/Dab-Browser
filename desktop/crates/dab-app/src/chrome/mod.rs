@@ -8,15 +8,22 @@ mod phosphor_icons;
 mod scripts_bookmarks_bar;
 mod scripts_browsing;
 mod scripts_core;
+mod scripts_core_render;
 mod scripts_dossier;
+mod scripts_dossier_files;
 mod scripts_downloads;
 mod scripts_downloads_table;
+mod scripts_downloads_yt;
 mod scripts_engine_picker;
 mod scripts_grabber;
 mod scripts_overlays;
 mod scripts_pages;
 mod scripts_settings;
+mod scripts_settings_actions;
+mod scripts_settings_pages;
+mod scripts_settings_privacy;
 mod scripts_tab_ctx;
+mod scripts_tab_search;
 mod styles_base;
 mod styles_bookmarks_bar;
 mod styles_browsing;
@@ -31,6 +38,7 @@ mod styles_pages;
 mod styles_settings;
 mod styles_shell;
 mod styles_tab_ctx;
+mod styles_tab_search;
 
 pub const TAB_STRIP_HEIGHT_PX: f64 = 40.0;
 pub const NAV_BAR_HEIGHT_PX: f64 = 46.0;
@@ -60,6 +68,7 @@ pub fn build_chrome_html() -> String {
 {engine_picker_css}
 {browsing_css}
 {tab_ctx_css}
+{tab_search_css}
 {bookmarks_bar_css}
 {motion_css}
 </style>
@@ -78,16 +87,23 @@ pub fn build_chrome_html() -> String {
 <script>
 {phosphor}
 {scripts_core}
+{scripts_core_render}
 {scripts_downloads}
+{scripts_downloads_yt}
 {scripts_dossier}
+{scripts_dossier_files}
 {scripts_downloads_table}
 {scripts_engine_picker}
 {scripts_browsing}
 {scripts_tab_ctx}
+{scripts_tab_search}
 {scripts_bookmarks_bar}
 {scripts_grabber}
 {scripts_pages}
 {scripts_settings}
+{scripts_settings_pages}
+{scripts_settings_privacy}
+{scripts_settings_actions}
 {scripts_overlays}
 </script>
 </body>
@@ -103,6 +119,7 @@ pub fn build_chrome_html() -> String {
         engine_picker_css = styles_engine_picker::CSS_ENGINE_PICKER,
         browsing_css = styles_browsing::CSS_BROWSING,
         tab_ctx_css = styles_tab_ctx::CSS_TAB_CTX,
+        tab_search_css = styles_tab_search::CSS_TAB_SEARCH,
         bookmarks_bar_css = styles_bookmarks_bar::CSS_BOOKMARKS_BAR,
         motion_css = styles_motion::CSS_MOTION,
         chrome = markup::MARKUP,
@@ -112,16 +129,23 @@ pub fn build_chrome_html() -> String {
         settings_markup = markup_settings::MARKUP_SETTINGS,
         phosphor = phosphor_icons::PHOSPHOR_JS,
         scripts_core = scripts_core::SCRIPTS_CORE,
+        scripts_core_render = scripts_core_render::SCRIPTS_CORE_RENDER,
         scripts_downloads = scripts_downloads::SCRIPTS_DOWNLOADS,
+        scripts_downloads_yt = scripts_downloads_yt::SCRIPTS_DOWNLOADS_YT,
         scripts_dossier = scripts_dossier::SCRIPTS_DOSSIER,
+        scripts_dossier_files = scripts_dossier_files::SCRIPTS_DOSSIER_FILES,
         scripts_downloads_table = scripts_downloads_table::SCRIPTS_DOWNLOADS_TABLE,
         scripts_engine_picker = scripts_engine_picker::SCRIPTS_ENGINE_PICKER,
         scripts_browsing = scripts_browsing::SCRIPTS_BROWSING,
         scripts_tab_ctx = scripts_tab_ctx::SCRIPTS_TAB_CTX,
+        scripts_tab_search = scripts_tab_search::SCRIPTS_TAB_SEARCH,
         scripts_bookmarks_bar = scripts_bookmarks_bar::SCRIPTS_BOOKMARKS_BAR,
         scripts_grabber = scripts_grabber::SCRIPTS_GRABBER,
         scripts_pages = scripts_pages::SCRIPTS_PAGES,
         scripts_settings = scripts_settings::SCRIPTS_SETTINGS,
+        scripts_settings_pages = scripts_settings_pages::SCRIPTS_SETTINGS_PAGES,
+        scripts_settings_privacy = scripts_settings_privacy::SCRIPTS_SETTINGS_PRIVACY,
+        scripts_settings_actions = scripts_settings_actions::SCRIPTS_SETTINGS_ACTIONS,
         scripts_overlays = scripts_overlays::SCRIPTS_OVERLAYS,
     );
     html.replace("__DAB_LOGO__", brand_logo::BRAND_LOGO_DATA_URI)
