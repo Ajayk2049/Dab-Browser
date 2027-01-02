@@ -144,6 +144,11 @@ pub const SCRIPTS_SETTINGS_ACTIONS: &str = r##"
       send('refresh_filters');
       return;
     }
+    if (action === 'rescan-browsers') {
+      detectedBrowsersCache = null;
+      send('detect_browsers');
+      return;
+    }
   }
 
   function onSettingsPaneClick(e) {
@@ -182,6 +187,17 @@ pub const SCRIPTS_SETTINGS_ACTIONS: &str = r##"
     const permBtn = e.target.closest('[data-perm-host]');
     if (permBtn) {
       send('remove_site_permission', { host: permBtn.dataset.permHost, kind: permBtn.dataset.permKind });
+      return;
+    }
+    const importBtn = e.target.closest('[data-import-browser]');
+    if (importBtn) {
+      importBtn.disabled = true;
+      importBtn.textContent = 'Importing…';
+      send('import_browser', {
+        browser_id: importBtn.dataset.importBrowser,
+        bookmarks: !($('impBookmarks') && !$('impBookmarks').checked),
+        history: !($('impHistory') && !$('impHistory').checked)
+      });
       return;
     }
     const actionBtn = e.target.closest('[data-action]');

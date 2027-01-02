@@ -15,24 +15,24 @@ pub const SCRIPTS_BOOKMARKS_BAR: &str = r##"
 
     const bar = $('bookmarksBar');
     if (!bar) return;
-    const bms = (state && state.bookmarks) || [];
-    const sig = JSON.stringify(bms.slice(0, 24).map((b) => [b.title, b.url]));
+    const items = (state && state.quick_links) || [];
+    const sig = JSON.stringify(items.slice(0, 24).map((l) => [l.title, l.url]));
     if (sig === lastBmBarSig) return;
     lastBmBarSig = sig;
-    if (!bms.length) {
-      bar.innerHTML = `<span class="bm-bar-empty">No bookmarks yet — press Ctrl+D to add pages here.</span>`;
+    if (!items.length) {
+      bar.innerHTML = `<span class="bm-bar-empty">No shortcuts yet — press Ctrl+D to add pages here.</span>`;
       return;
     }
-    bar.innerHTML = bms.slice(0, 24).map((b) => {
-      const host = hostOf(b.url) || b.url;
-      const title = b.title || host;
-      const src = isWebUrl(b.url) ? faviconUrl(b.url) : '';
+    bar.innerHTML = items.slice(0, 24).map((l) => {
+      const host = hostOf(l.url) || l.url;
+      const label = (l.title || '').trim();
+      const src = isWebUrl(l.url) ? faviconUrl(l.url) : '';
       const icon = src
         ? `<img alt="" src="${escapeHtml(src)}" onerror="this.style.display='none'">`
-        : ph('bookmark-simple', 12);
-      return `<button type="button" class="bm-bar-item" title="${escapeAttr(title + ' — ' + b.url)}" onclick="nav('${escapeAttr(b.url)}')">
+        : ph('globe', 12);
+      return `<button type="button" class="bm-bar-item" data-sc-id="${escapeAttr(l.id)}" title="${escapeAttr((label || host) + ' — ' + l.url)}" onclick="nav('${escapeAttr(l.url)}')" oncontextmenu="openShortcutCtx(event, '${escapeAttr(l.id)}')">
         ${icon}
-        <span class="bm-bar-label">${escapeHtml(title)}</span>
+        ${label ? `<span class="bm-bar-label">${escapeHtml(label)}</span>` : ''}
       </button>`;
     }).join('');
   }

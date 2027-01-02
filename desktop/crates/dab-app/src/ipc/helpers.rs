@@ -9,6 +9,32 @@ pub fn toast(chrome: &WebView, message: &str) {
     }
 }
 
+pub(crate) fn same_page_url(a: &str, b: &str) -> bool {
+    fn norm(raw: &str) -> String {
+        let s = raw.trim().to_ascii_lowercase();
+        let s = s.trim_end_matches('/');
+        s.to_string()
+    }
+    norm(a) == norm(b)
+}
+
+/// Removes duplicate quick links pointing to the same normalized URL, keeping
+/// the most recently saved entry (last occurrence) in place of its first slot.
+pub(crate) fn dedupe_quick_links(links: &mut Vec<QuickLink>) -> bool {
+    let mut out: Vec<QuickLink> = Vec::with_capacity(links.len());
+    let mut changed = false;
+    for link in links.drain(..) {
+        if let Some(pos) = out.iter().position(|existing| same_page_url(&existing.url, &link.url)) {
+            out[pos] = link;
+            changed = true;
+        } else {
+            out.push(link);
+        }
+    }
+    *links = out;
+    changed
+}
+
 pub(super) fn normalize_quick_link(title: &str, raw_url: &str) -> Option<QuickLink> {
     let url = raw_url.trim();
     if url.is_empty() {
@@ -27,15 +53,7 @@ pub(super) fn normalize_quick_link(title: &str, raw_url: &str) -> Option<QuickLi
     if parsed.host_str().is_none() {
         return None;
     }
-    let title = if title.trim().is_empty() {
-        parsed
-            .host_str()
-            .unwrap_or("Quick link")
-            .trim_start_matches("www.")
-            .to_string()
-    } else {
-        title.trim().to_string()
-    };
+    let title = title.trim().to_string();
     Some(QuickLink::new(title, normalized))
 }
 

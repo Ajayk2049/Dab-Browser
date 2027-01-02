@@ -30,6 +30,11 @@ pub enum AppEvent {
     TabLoading { tab_id: String, loading: bool },
     TabAudio { tab_id: String, playing: bool },
     TabMuted { tab_id: String, muted: bool },
+    TabHistory {
+        tab_id: String,
+        can_go_back: bool,
+        can_go_forward: bool,
+    },
     FindResult { active: usize, total: usize },
     PermissionRequested { id: u64, host: String, kind: String },
     OpenNewTab { url: String },

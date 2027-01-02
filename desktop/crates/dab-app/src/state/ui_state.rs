@@ -36,7 +36,10 @@ struct UiState {
     active_title: String,
     active_is_private: bool,
     active_is_home: bool,
+    active_can_go_back: bool,
+    active_can_go_forward: bool,
     active_bookmarked: bool,
+    active_in_shortcut_bar: bool,
     tabs: Vec<UiTab>,
     closed_tabs: Vec<UiClosedTab>,
     bookmark_count: usize,
@@ -73,6 +76,14 @@ impl AppState {
             .filter(|t| !t.is_home && is_web_url(&t.url))
             .and_then(|t| self.store.is_bookmarked(&t.url).ok())
             .unwrap_or(false);
+        let active_in_shortcut_bar = active
+            .filter(|t| !t.is_home && is_web_url(&t.url))
+            .is_some_and(|t| {
+                self.settings
+                    .quick_links
+                    .iter()
+                    .any(|l| crate::ipc::same_page_url(&l.url, &t.url))
+            });
         let torrents = self.torrents.list();
         let active_torrents = torrents
             .iter()
@@ -112,7 +123,10 @@ impl AppState {
             active_title: active.map(|t| t.title.clone()).unwrap_or_default(),
             active_is_private: active.map(|t| t.is_private).unwrap_or(false),
             active_is_home: active.map(|t| t.is_home).unwrap_or(true),
+            active_can_go_back: active.map(|t| t.can_go_back).unwrap_or(false),
+            active_can_go_forward: active.map(|t| t.can_go_forward).unwrap_or(false),
             active_bookmarked,
+            active_in_shortcut_bar,
             tabs: self
                 .tabs
                 .iter()

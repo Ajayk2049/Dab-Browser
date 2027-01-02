@@ -58,7 +58,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store = DabStore::open_default().unwrap_or_else(|_| {
         DabStore::open_in_memory().expect("failed to initialize in-memory DabStore")
     });
-    let settings: BrowserSettings = store.load_settings().unwrap_or_default();
+    let mut settings: BrowserSettings = store.load_settings().unwrap_or_default();
+    if ipc::dedupe_quick_links(&mut settings.quick_links) {
+        let _ = store.save_settings(&settings);
+    }
     let adblock = AdBlockEngine::new(settings.adblock_enabled);
     adblock.set_allowlist(settings.adblock_allowlist.iter().cloned());
     filter_update::preload_cached_engine(&adblock);

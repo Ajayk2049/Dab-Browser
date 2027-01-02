@@ -52,7 +52,7 @@ pub const MARKUP: &str = r##"
       </span>
       <input id="omnibox" class="omnibox-input" type="text" placeholder="Search or enter website address…" autocomplete="off" spellcheck="false" onfocus="openOmniSuggest()" oninput="openOmniSuggest()" onkeydown="handleOmniKey(event)" onblur="setTimeout(closeOmniSuggest, 120)" />
       <button type="button" class="omnibox-zoom" id="zoomBtn" title="Reset zoom (Ctrl+0)" onclick="resetZoom()">100%</button>
-      <button type="button" class="omnibox-star" id="bookmarkBtn" title="Bookmark this page (Ctrl+D)" onclick="send('toggle_bookmark')">
+      <button type="button" class="omnibox-star" id="bookmarkBtn" title="Bookmark this page (Ctrl+D)" onclick="openBookmarkPop(event)">
         <span class="ph" data-ph="star" data-ph-size="16"></span>
       </button>
     </form>
@@ -129,62 +129,48 @@ pub const MARKUP: &str = r##"
       </div>
 
       <div class="menu-quick">
-        <button class="menu-quick-btn" title="New tab (Ctrl+T)" onclick="closeOverlays(); send('new_tab', { is_private: false })">
-          <span class="ph" data-ph="plus" data-ph-size="18"></span>
-          <span>New tab</span>
-        </button>
         <button class="menu-quick-btn" title="New private tab (Ctrl+Shift+N)" onclick="closeOverlays(); send('new_tab', { is_private: true })">
           <span class="ph" data-ph="detective" data-ph-size="18"></span>
           <span>Private</span>
-        </button>
-        <button class="menu-quick-btn" id="menuBookmarkBtn" title="Bookmark this page (Ctrl+D)" onclick="closeOverlays(); send('toggle_bookmark')">
-          <span class="ph" data-ph="bookmark-simple" data-ph-size="18"></span>
-          <span>Bookmark</span>
         </button>
         <button class="menu-quick-btn" title="Downloads (Ctrl+J)" onclick="openInternalTab('dab://downloads')">
           <span class="ph" data-ph="download-simple" data-ph-size="18"></span>
           <span>Downloads</span>
         </button>
-        <button class="menu-quick-btn adblock-quick" id="menuAdblockQuick" title="Toggle ad blocker" onclick="send('toggle_adblock')">
-          <span class="adblock-ring"><span class="ph" data-ph="shield-check" data-ph-size="17"></span></span>
-          <span>Ad block</span>
+        <button class="menu-quick-btn" title="History (Ctrl+H)" onclick="openInternalTab('dab://history')">
+          <span class="ph" data-ph="clock-counter-clockwise" data-ph-size="18"></span>
+          <span>History</span>
         </button>
         <button class="menu-quick-btn" title="Switch light / dark theme" onclick="closeOverlays(); send('toggle_theme')">
           <span class="ph" id="menuThemeIcon" data-ph="moon" data-ph-size="18"></span>
           <span id="menuThemeQuickLabel">Light</span>
         </button>
+        <button class="menu-quick-btn adblock-quick" id="menuAdblockQuick" title="Toggle ad blocker" onclick="send('toggle_adblock')">
+          <span class="adblock-ring"><span class="ph" data-ph="shield-check" data-ph-size="17"></span></span>
+          <span>Ad block</span>
+        </button>
+        <button class="menu-quick-btn" id="menuSettingsQuick" title="Settings (Ctrl+,)" onclick="openInternalTab('dab://settings')">
+          <span class="ph" data-ph="gear-six" data-ph-size="18"></span>
+          <span>Settings</span>
+        </button>
       </div>
 
       <div class="menu-sep"></div>
 
-      <button class="menu-item" onclick="openInternalTab('dab://downloads')">
-        <span class="menu-ico"><span class="ph" data-ph="download-simple" data-ph-size="16"></span></span>
-        <span class="menu-item-label">Downloads</span>
-        <span class="meta"><span class="chip brand" id="menuDlChip">0 active</span><span class="shortcut">Ctrl+J</span></span>
-      </button>
       <button class="menu-item" onclick="closeOverlays(); toggleBookmarksBar()">
-        <span class="menu-ico"><span class="ph" data-ph="bookmark-simple" data-ph-size="16"></span></span>
-        <span class="menu-item-label">Bookmarks bar</span>
+        <span class="menu-ico"><span class="ph" data-ph="push-pin" data-ph-size="16"></span></span>
+        <span class="menu-item-label">Shortcut bar</span>
         <span class="shortcut">Ctrl+Shift+B</span>
       </button>
       <button class="menu-item" onclick="openInternalTab('dab://bookmarks')">
         <span class="menu-ico"><span class="ph" data-ph="bookmarks" data-ph-size="16"></span></span>
-        <span class="menu-item-label">Bookmarks &amp; History</span>
-        <span class="shortcut">Ctrl+H</span>
-      </button>
-      <button class="menu-item" onclick="openModal('importModal')">
-        <span class="menu-ico"><span class="ph" data-ph="download" data-ph-size="16"></span></span>
-        <span class="menu-item-label">Import from browser…</span>
+        <span class="menu-item-label">Bookmarks</span>
+        <span class="shortcut">Ctrl+Shift+O</span>
       </button>
       <button class="menu-item" id="menuFindBtn" onclick="openFindBar()">
         <span class="menu-ico"><span class="ph" data-ph="magnifying-glass" data-ph-size="16"></span></span>
         <span class="menu-item-label">Find in page…</span>
         <span class="shortcut">Ctrl+F</span>
-      </button>
-      <button class="menu-item" onclick="reopenClosedTab()">
-        <span class="menu-ico"><span class="ph" data-ph="arrow-counter-clockwise" data-ph-size="16"></span></span>
-        <span class="menu-item-label">Reopen closed tab</span>
-        <span class="shortcut">Ctrl+Shift+T</span>
       </button>
       <button class="menu-item" id="menuPrintBtn" onclick="closeOverlays(); send('print_page')">
         <span class="menu-ico"><span class="ph" data-ph="printer" data-ph-size="16"></span></span>
@@ -207,11 +193,6 @@ pub const MARKUP: &str = r##"
 
       <div class="menu-sep"></div>
 
-      <button class="menu-item" id="menuSettingsBtn" onclick="openInternalTab('dab://settings')">
-        <span class="menu-ico"><span class="ph" data-ph="gear-six" data-ph-size="16"></span></span>
-        <span class="menu-item-label">Settings</span>
-        <span class="shortcut">Ctrl+,</span>
-      </button>
       <div class="menu-foot">
         <span>Dab Browser Desktop · <strong>Made by Ajay</strong></span>
         <span id="menuFootVersion">v0.1.0</span>

@@ -10,9 +10,14 @@ mod tab_ops;
 pub use dispatch::handle_command;
 pub use events::handle_app_event;
 pub use helpers::{is_external_scheme, toast};
+pub(crate) use helpers::{dedupe_quick_links, same_page_url};
 pub use settings_ops::{apply_color_scheme_to_tabs, apply_prefs_to_tabs};
 
 use serde::Deserialize;
+
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -96,6 +101,19 @@ pub enum IpcCommand {
         remember: bool,
     },
     ToggleBookmark,
+    SaveBookmark {
+        title: String,
+        url: String,
+        #[serde(default)]
+        add_to_shortcut_bar: bool,
+        #[serde(default = "default_true")]
+        save_to_bookmarks: bool,
+        #[serde(default)]
+        shortcut_title: Option<String>,
+    },
+    RemoveSavedPage {
+        url: String,
+    },
     ToggleBookmarksBar,
     RemoveBookmark {
         url: String,
@@ -105,6 +123,11 @@ pub enum IpcCommand {
     },
     ClearHistory,
     AddQuickLink {
+        title: String,
+        url: String,
+    },
+    UpdateQuickLink {
+        id: String,
         title: String,
         url: String,
     },

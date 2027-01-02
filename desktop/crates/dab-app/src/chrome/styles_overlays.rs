@@ -36,6 +36,17 @@ pub const CSS_OVERLAYS: &str = r#"
     background: var(--scrim);
   }
   .modal-backdrop.open { display: flex; }
+  /* Compact non-dimmed dropdown placement for in-page confirmation prompts */
+  #confirmModal {
+    align-items: flex-start;
+    padding-top: calc(var(--toolbar-h) + 10px);
+    background: transparent;
+  }
+  #confirmModal .modal {
+    max-width: 420px;
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
   .modal {
     width: 100%; max-width: 720px; max-height: calc(100vh - 40px);
     background: var(--surface); border: 1px solid var(--outline);

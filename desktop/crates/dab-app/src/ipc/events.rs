@@ -85,6 +85,19 @@ pub fn handle_app_event(
                 "window.__dabFindCount && window.__dabFindCount({active}, {total});"
             ));
         }
+        AppEvent::TabHistory {
+            tab_id,
+            can_go_back,
+            can_go_forward,
+        } => {
+            if let Some(tab) = state.tabs.iter_mut().find(|t| t.id == tab_id) {
+                if tab.can_go_back != can_go_back || tab.can_go_forward != can_go_forward {
+                    tab.can_go_back = can_go_back;
+                    tab.can_go_forward = can_go_forward;
+                    state.push_state(chrome);
+                }
+            }
+        }
         AppEvent::TabMuted { tab_id, muted } => {
             if let Some(tab) = state.tabs.iter_mut().find(|t| t.id == tab_id) {
                 if tab.is_muted != muted {

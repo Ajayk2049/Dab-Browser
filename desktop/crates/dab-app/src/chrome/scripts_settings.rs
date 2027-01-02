@@ -33,6 +33,7 @@ pub const SCRIPTS_SETTINGS: &str = r##"
     downloads: { group: 'Controls', title: 'Downloads', subtitle: 'Confirmation prompts and transfer engine tuning' },
     shields: { group: 'Controls', title: 'Shields & site controls', subtitle: 'Filter lists, allowlist, and saved site permissions' },
     dns: { group: 'Controls', title: 'Secure DNS', subtitle: 'DNS-over-HTTPS provider for this browser' },
+    import: { group: 'Data', title: 'Import from browser', subtitle: 'Import bookmarks and history from Chrome, Edge, Brave, Vivaldi, Opera, or Firefox' },
     backup: { group: 'Data', title: 'Backup & restore', subtitle: 'Export or import .dabbackup files' },
     'clear-data': { group: 'Data', title: 'Clear browsing data', subtitle: 'Erase history, cookies and cached files' },
     about: { group: 'About', title: 'Dab Browser', subtitle: 'Desktop edition · Rust + WebView2' },
@@ -81,6 +82,7 @@ pub const SCRIPTS_SETTINGS: &str = r##"
     {
       group: 'Data',
       items: [
+        { id: 'import', icon: 'download', title: 'Import from browser', keywords: 'import chrome edge brave vivaldi opera firefox bookmarks history', meta: () => 'Bookmarks & history' },
         { id: 'backup', icon: 'floppy-disk', title: 'Backup & restore', keywords: 'export import dabbackup encrypt password restore bookmarks history settings', meta: () => 'Export or import .dabbackup files' },
         { id: 'clear-data', icon: 'broom', title: 'Clear browsing data', keywords: 'history cookies cache erase clear storage data', meta: (s, st) => `${formatCount(st.history_count)} history entries` }
       ]

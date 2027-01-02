@@ -9,7 +9,7 @@ use wry::WebView;
 
 use super::dispatch_downloads::handle_download_command;
 use super::dispatch_tabs;
-use super::helpers::{is_external_scheme, normalize_quick_link, toast};
+use super::helpers::{is_external_scheme, normalize_quick_link, same_page_url, toast};
 use super::settings_ops::{apply_adblock_state_to_tabs, apply_color_scheme_to_tabs, apply_setting, apply_startup};
 use super::tab_ops::{
     active_webview, eval_active, go_home, navigate_active, open_internal_tab, open_new_tab,
@@ -236,6 +236,86 @@ pub fn handle_command(
             state.sync_layout(window, chrome);
             state.push_state(chrome);
         }
+        IpcCommand::SaveBookmark {
+            title,
+            url,
+            add_to_shortcut_bar,
+            save_to_bookmarks,
+            shortcut_title,
+        } => {
+            if url.starts_with("http://") || url.starts_with("https://") {
+                if save_to_bookmarks {
+                    let clean_title = if title.trim().is_empty() {
+                        crate::state::compact_title(&url)
+                    } else {
+                        title.trim().to_string()
+                    };
+                    let _ = state.store.add_bookmark(&dab_core::Bookmark::new(
+                        clean_title,
+                        url.clone(),
+                        "Bookmarks",
+                        None,
+                    ));
+                } else {
+                    let _ = state.store.remove_bookmark_by_url(&url);
+                }
+
+                if add_to_shortcut_bar {
+                    // Allow intentionally empty shortcut titles for an icon-only shortcut bar.
+                    let sc_title = shortcut_title.unwrap_or_default().trim().to_string();
+                    if let Some(existing) = state
+                        .settings
+                        .quick_links
+                        .iter_mut()
+                        .find(|l| same_page_url(&l.url, &url))
+                    {
+                        existing.title = sc_title;
+                        let kept_id = existing.id.clone();
+                        state
+                            .settings
+                            .quick_links
+                            .retain(|l| l.id == kept_id || !same_page_url(&l.url, &url));
+                    } else {
+                        state
+                            .settings
+                            .quick_links
+                            .push(dab_core::QuickLink::new(sc_title, url.clone()));
+                    }
+                    let _ = state.store.save_settings(&state.settings);
+                } else {
+                    let before = state.settings.quick_links.len();
+                    state
+                        .settings
+                        .quick_links
+                        .retain(|l| !same_page_url(&l.url, &url));
+                    if state.settings.quick_links.len() != before {
+                        let _ = state.store.save_settings(&state.settings);
+                    }
+                }
+
+                let msg = match (save_to_bookmarks, add_to_shortcut_bar) {
+                    (true, true) => "Saved to Bookmarks & Shortcut bar",
+                    (true, false) => "Saved to Bookmarks",
+                    (false, true) => "Saved to Shortcut bar",
+                    (false, false) => "Removed",
+                };
+                toast(chrome, msg);
+                state.push_state(chrome);
+            }
+        }
+        IpcCommand::RemoveSavedPage { url } => {
+            let _ = state.store.remove_bookmark_by_url(&url);
+            let before = state.settings.quick_links.len();
+            state
+                .settings
+                .quick_links
+                .retain(|l| !same_page_url(&l.url, &url));
+            if state.settings.quick_links.len() != before {
+                let _ = state.store.save_settings(&state.settings);
+            }
+            state.push_state(chrome);
+            toast(chrome, "Removed from Bookmarks & Shortcut bar");
+        }
         IpcCommand::ToggleBookmark => {
             let can_bookmark = state
                 .active_tab()
@@ -269,10 +349,37 @@ pub fn handle_command(
         }
         IpcCommand::AddQuickLink { title, url } => {
             if let Some(link) = normalize_quick_link(&title, &url) {
-                state.settings.quick_links.push(link);
+                if let Some(existing) = state
+                    .settings
+                    .quick_links
+                    .iter_mut()
+                    .find(|l| same_page_url(&l.url, &link.url))
+                {
+                    existing.title = link.title;
+                } else {
+                    state.settings.quick_links.push(link);
+                }
                 let _ = state.store.save_settings(&state.settings);
                 state.push_state(chrome);
                 toast(chrome, "Quick link added");
+            } else {
+                toast(chrome, "Enter a valid website address");
+            }
+        }
+        IpcCommand::UpdateQuickLink { id, title, url } => {
+            if let Some(normalized) = normalize_quick_link(&title, &url) {
+                if let Some(pos) = state.settings.quick_links.iter().position(|l| l.id == id) {
+                    state.settings.quick_links[pos].title = normalized.title;
+                    state.settings.quick_links[pos].url = normalized.url.clone();
+                    // Remove any other entry that now points to the same normalized URL.
+                    state
+                        .settings
+                        .quick_links
+                        .retain(|l| l.id == id || !same_page_url(&l.url, &normalized.url));
+                    let _ = state.store.save_settings(&state.settings);
+                    state.push_state(chrome);
+                    toast(chrome, "Shortcut updated");
+                }
             } else {
                 toast(chrome, "Enter a valid website address");
             }

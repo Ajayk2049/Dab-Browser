@@ -40,4 +40,46 @@ pub const SCRIPTS_SETTINGS_PRIVACY: &str = r##"
       ${settingsGroup('Saved site permissions', permRows)}
     </div>`;
   }
+
+  let detectedBrowsersCache = null;
+
+  function renderImportSettingsPage() {
+    const controls = `<div class="settings-form">
+      <div class="check-row" style="padding:0;">
+        <label class="check-pill"><input type="checkbox" id="impBookmarks" checked> Bookmarks</label>
+        <label class="check-pill"><input type="checkbox" id="impHistory" checked> History (latest 500)</label>
+      </div>
+      <div id="browserList" style="display:flex;flex-direction:column;gap:8px;">
+        ${detectedBrowsersCache ? renderBrowserRows(detectedBrowsersCache) : `<div class="settings-row"><div class="settings-row-text"><span>Scanning installed browsers…</span></div></div>`}
+      </div>
+      <div class="status-msg" id="importStatus"></div>
+      <div class="settings-form-foot">
+        <span class="settings-inline-note">Reads local Chrome, Edge, Brave, Vivaldi, Opera, and Firefox profiles.</span>
+        <button type="button" class="pill-btn sm" data-action="rescan-browsers">${ph('arrow-clockwise', 13)} Rescan</button>
+      </div>
+    </div>`;
+    if (detectedBrowsersCache === null) {
+      setTimeout(() => send('detect_browsers'), 0);
+    }
+    return `<div class="settings-page">
+      ${settingsGroup('Browser importer', controls)}
+    </div>`;
+  }
+
+  function renderBrowserRows(browsers) {
+    if (!browsers || !browsers.length) {
+      return `<div class="settings-row"><div class="settings-row-text"><strong>No browser profiles found</strong><span>Open Chrome, Edge, Brave, Vivaldi, Opera, or Firefox once so a profile is created.</span></div></div>`;
+    }
+    return browsers.map((b) => {
+      const caps = [b.has_bookmarks ? 'Bookmarks' : '', b.has_history ? 'History' : ''].filter(Boolean).join(' · ') || 'Profile';
+      return `<div class="row-card">
+        <span class="glyph-box brand">${ph('globe', 17)}</span>
+        <div class="row-main">
+          <span class="row-title">${escapeHtml(b.name)}</span>
+          <span class="row-sub">Profile: ${escapeHtml(b.profile_name || 'Default')} · ${caps}</span>
+        </div>
+        <button type="button" class="pill-btn tonal sm" data-import-browser="${escapeAttr(b.id)}">Import</button>
+      </div>`;
+    }).join('');
+  }
 "##;

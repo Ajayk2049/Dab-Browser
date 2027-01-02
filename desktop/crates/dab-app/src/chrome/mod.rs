@@ -5,7 +5,10 @@ mod markup_home;
 mod markup_modals;
 mod markup_settings;
 mod phosphor_icons;
+mod scripts_anchored_popups;
 mod scripts_bookmarks_bar;
+mod scripts_bookmark_pop;
+mod scripts_shortcut_ctx;
 mod scripts_browsing;
 mod scripts_core;
 mod scripts_core_render;
@@ -16,6 +19,7 @@ mod scripts_downloads_table;
 mod scripts_downloads_yt;
 mod scripts_engine_picker;
 mod scripts_grabber;
+mod scripts_home_widgets;
 mod scripts_overlays;
 mod scripts_pages;
 mod scripts_settings;
@@ -26,12 +30,14 @@ mod scripts_tab_ctx;
 mod scripts_tab_search;
 mod styles_base;
 mod styles_bookmarks_bar;
+mod styles_bookmark_pop;
 mod styles_browsing;
 mod styles_dl_table;
 mod styles_dossier;
 mod styles_engine_picker;
 mod styles_grabber;
 mod styles_home;
+mod styles_home_widgets;
 mod styles_motion;
 mod styles_overlays;
 mod styles_pages;
@@ -59,6 +65,7 @@ pub fn build_chrome_html() -> String {
 {base}
 {shell}
 {home}
+{home_widgets_css}
 {settings}
 {overlays}
 {grabber_css}
@@ -70,6 +77,7 @@ pub fn build_chrome_html() -> String {
 {tab_ctx_css}
 {tab_search_css}
 {bookmarks_bar_css}
+{bookmark_pop_css}
 {motion_css}
 </style>
 </head>
@@ -97,8 +105,12 @@ pub fn build_chrome_html() -> String {
 {scripts_browsing}
 {scripts_tab_ctx}
 {scripts_tab_search}
+{scripts_anchored_popups}
 {scripts_bookmarks_bar}
+{scripts_bookmark_pop}
+{scripts_shortcut_ctx}
 {scripts_grabber}
+{scripts_home_widgets}
 {scripts_pages}
 {scripts_settings}
 {scripts_settings_pages}
@@ -110,6 +122,7 @@ pub fn build_chrome_html() -> String {
 </html>"#,
         shell = styles_shell::CSS_SHELL,
         home = styles_home::CSS_HOME,
+        home_widgets_css = styles_home_widgets::CSS_HOME_WIDGETS,
         settings = styles_settings::CSS_SETTINGS,
         overlays = styles_overlays::CSS_OVERLAYS,
         grabber_css = styles_grabber::CSS_GRABBER,
@@ -121,6 +134,7 @@ pub fn build_chrome_html() -> String {
         tab_ctx_css = styles_tab_ctx::CSS_TAB_CTX,
         tab_search_css = styles_tab_search::CSS_TAB_SEARCH,
         bookmarks_bar_css = styles_bookmarks_bar::CSS_BOOKMARKS_BAR,
+        bookmark_pop_css = styles_bookmark_pop::CSS_BOOKMARK_POP,
         motion_css = styles_motion::CSS_MOTION,
         chrome = markup::MARKUP,
         home_markup = markup_home::MARKUP_HOME,
@@ -139,8 +153,12 @@ pub fn build_chrome_html() -> String {
         scripts_browsing = scripts_browsing::SCRIPTS_BROWSING,
         scripts_tab_ctx = scripts_tab_ctx::SCRIPTS_TAB_CTX,
         scripts_tab_search = scripts_tab_search::SCRIPTS_TAB_SEARCH,
+        scripts_anchored_popups = scripts_anchored_popups::SCRIPTS_ANCHORED_POPUPS,
         scripts_bookmarks_bar = scripts_bookmarks_bar::SCRIPTS_BOOKMARKS_BAR,
+        scripts_bookmark_pop = scripts_bookmark_pop::SCRIPTS_BOOKMARK_POP,
+        scripts_shortcut_ctx = scripts_shortcut_ctx::SCRIPTS_SHORTCUT_CTX,
         scripts_grabber = scripts_grabber::SCRIPTS_GRABBER,
+        scripts_home_widgets = scripts_home_widgets::SCRIPTS_HOME_WIDGETS,
         scripts_pages = scripts_pages::SCRIPTS_PAGES,
         scripts_settings = scripts_settings::SCRIPTS_SETTINGS,
         scripts_settings_pages = scripts_settings_pages::SCRIPTS_SETTINGS_PAGES,

@@ -1,28 +1,28 @@
 pub const CSS_HOME: &str = r#"
   .home {
     height: calc(100% - var(--toolbar-h)); overflow-y: auto; overflow-x: hidden;
-    background: var(--bg); display: none;
+    background: var(--bg); display: none; position: relative;
   }
   body.home-active .home { display: block; }
   body.private .home { background: var(--private-bg); }
 
   .home-inner {
     width: 100%; max-width: 1060px; margin: 0 auto;
-    padding: 56px 32px 56px; display: flex; flex-direction: column; gap: 28px;
+    padding: 52px 32px 56px; display: flex; flex-direction: column; gap: 26px;
   }
 
   /* ── Central search box ──────────────────────────────────────────── */
   .home-search-wrap {
     width: 100%; display: flex; justify-content: center;
-    padding: 28px 0 36px;
+    padding: 12px 0 20px;
   }
   .home-search {
-    width: 100%; max-width: 680px; height: 58px;
+    width: 100%; max-width: 680px; height: 56px;
     display: flex; align-items: center; gap: 10px;
-    padding: 0 10px 0 9px;
+    padding: 0 10px 0 11px;
     background: var(--surface); border: 1px solid var(--outline);
-    border-radius: 14px;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    border-radius: 999px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
     transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
   }
   .home-search:hover { border-color: var(--outline-strong); }
@@ -43,7 +43,7 @@ pub const CSS_HOME: &str = r#"
   }
   .home-search input::placeholder { color: var(--on-muted); }
   .home-search-go {
-    width: 38px; height: 38px; border-radius: 10px;
+    width: 38px; height: 38px; border-radius: 999px;
     border: 1px solid transparent; background: var(--surface-container);
     color: var(--on-muted); display: inline-flex; align-items: center; justify-content: center;
     flex-shrink: 0;
@@ -81,24 +81,24 @@ pub const CSS_HOME: &str = r#"
   }
   .section-link:hover { background: var(--brand-softer); border-color: var(--outline-soft); }
 
-  /* ── Quick links: flat square-ish tiles, no floating cards ───────── */
+  /* ── Quick links: compact square tiles with larger icons ─────────── */
   .quick-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
-    gap: 8px 10px;
+    display: flex; flex-wrap: wrap; justify-content: center;
+    gap: 16px 20px; max-width: 780px; margin: 0 auto;
   }
-  .ql-item { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .ql-item { position: relative; width: 70px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; }
   .ql-tile {
-    width: 100%; height: 54px; border-radius: var(--r-lg);
+    width: 58px; height: 58px; padding: 6px; border-radius: 14px;
     border: 1px solid var(--outline-soft); background: var(--surface);
     display: flex; align-items: center; justify-content: center; position: relative;
     transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, transform 90ms ease;
   }
   .ql-item:hover .ql-tile { border-color: var(--brand); background: var(--surface-container); }
   .ql-item:active .ql-tile { transform: translateY(1px); }
-  .ql-tile img.ql-img { width: 23px; height: 23px; object-fit: contain; }
+  .ql-tile img.ql-img { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; }
   .ql-tile .ql-letter {
     width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-    font-family: var(--display-font); font-size: 19px; font-weight: 700; color: var(--on-surface);
+    font-family: var(--display-font); font-size: 24px; font-weight: 700; color: var(--on-surface);
   }
   .ql-tile.add {
     border: 1px dashed var(--outline-strong); background: transparent; color: var(--brand);

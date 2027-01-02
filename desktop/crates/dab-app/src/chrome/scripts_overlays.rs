@@ -1,27 +1,10 @@
 pub const SCRIPTS_OVERLAYS: &str = r##"
-  /* ── Import from other browsers ──────────────────────────────────── */
+  /* ── Import from other browsers (inline inside Settings → Data) ──── */
   window.__dabShowBrowsers = function(browsers) {
+    detectedBrowsersCache = Array.isArray(browsers) ? browsers : [];
     const list = $('browserList');
     if (!list) return;
-    if (!browsers || !browsers.length) {
-      list.innerHTML = `<div class="empty-state">
-        <span class="glyph-box info lg">${ph('browsers', 20)}</span>
-        <strong>No browser profiles found</strong>
-        <span>Install Chrome, Edge, Brave, Vivaldi, Opera or Firefox and open it once so a local profile is created.</span>
-      </div>`;
-      return;
-    }
-    list.innerHTML = browsers.map((b) => {
-      const caps = [b.has_bookmarks ? 'Bookmarks' : '', b.has_history ? 'History' : ''].filter(Boolean).join(' · ') || 'Profile';
-      return `<div class="row-card">
-        <span class="glyph-box brand">${ph('globe', 17)}</span>
-        <div class="row-main">
-          <span class="row-title">${escapeHtml(b.name)}</span>
-          <span class="row-sub">Profile: ${escapeHtml(b.profile_name || 'Default')} · ${caps}</span>
-        </div>
-        <button class="pill-btn tonal sm" data-import-browser="${escapeAttr(b.id)}">Import</button>
-      </div>`;
-    }).join('');
+    list.innerHTML = renderBrowserRows(detectedBrowsersCache);
   };
 
   window.__dabImportDone = function(summary) {
@@ -36,16 +19,6 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
       btn.textContent = 'Import';
     });
   };
-
-  function addQuickLink(e) {
-    e.preventDefault();
-    const title = $('qlTitle').value.trim();
-    const url = $('qlUrl').value.trim();
-    if (!url) return false;
-    send('add_quick_link', { title, url });
-    closeOverlays();
-    return false;
-  }
 
   /* ── Delegated events ─────────────────────────────────────────────── */
   $('tabList').addEventListener('click', (e) => {
@@ -107,18 +80,6 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
     }
     const open = e.target.closest('[data-lib-open]');
     if (open) nav(open.dataset.libOpen);
-  });
-
-  $('browserList').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-import-browser]');
-    if (!btn) return;
-    btn.disabled = true;
-    btn.textContent = 'Importing…';
-    send('import_browser', {
-      browser_id: btn.dataset.importBrowser,
-      bookmarks: $('impBookmarks').checked,
-      history: $('impHistory').checked
-    });
   });
 
   $('dlList').addEventListener('click', (e) => {
@@ -245,6 +206,12 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
       if ($('grabberBackdrop')?.classList.contains('open')) { closeGrabber(); return; }
       if ($('tabCtxBackdrop')?.classList.contains('open')) { closeTabCtxMenu(); return; }
       if ($('tabSearchBackdrop')?.classList.contains('open')) { closeTabSearch(); return; }
+      if ($('bmPopBackdrop')?.classList.contains('open')) { closeBookmarkPop(); return; }
+      if ($('shortcutCtxBackdrop')?.classList.contains('open')) { closeShortcutCtx(); return; }
+      if ($('shortcutEditBackdrop')?.classList.contains('open')) { closeShortcutEdit(); return; }
+      if ($('pageInfoPop')?.classList.contains('open')) { closePageInfoPop(); return; }
+      if ($('permPop')?.classList.contains('open')) { resolvePermPop(false); return; }
+      if ($('addShortcutPop')?.classList.contains('open')) { closeAddShortcutPop(); return; }
       if ($('engineBackdrop')?.classList.contains('open')) { closeEnginePicker(); return; }
       if ($('findBackdrop')?.classList.contains('open')) { closeFindBar(); return; }
       if ($('suggestBackdrop')?.classList.contains('open')) { closeOmniSuggest(); return; }
@@ -280,7 +247,7 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
         case '0': e.preventDefault(); resetZoom(); break;
         case 'r': e.preventDefault(); send('reload'); break;
         case 'j': e.preventDefault(); openDownloads(); break;
-        case 'd': e.preventDefault(); send('toggle_bookmark'); break;
+        case 'd': e.preventDefault(); openBookmarkPop(); break;
         case 'h': e.preventDefault(); openLibrary('history'); break;
         case ',': e.preventDefault(); openSettingsFromMenu(); break;
         case 'p': e.preventDefault(); send('print_page'); break;
@@ -314,5 +281,6 @@ pub const SCRIPTS_OVERLAYS: &str = r##"
 
   hydrateIcons();
   syncDlSourceUi();
+  if (typeof initHomeWidgets === 'function') initHomeWidgets();
   send('ready');
 "##;

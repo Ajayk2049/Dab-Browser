@@ -10,8 +10,9 @@ pub fn install_tab_event_hooks(
     proxy: EventLoopProxy<AppEvent>,
 ) {
     use webview2_com::{
-        IsDocumentPlayingAudioChangedEventHandler, IsMutedChangedEventHandler,
-        NavigationCompletedEventHandler, NavigationStartingEventHandler,
+        HistoryChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler,
+        IsMutedChangedEventHandler, NavigationCompletedEventHandler,
+        NavigationStartingEventHandler,
     };
     use windows_core::Interface;
     use wry::WebViewExtWindows;
@@ -50,6 +51,29 @@ pub fn install_tab_event_hooks(
         let mut token = 0i64;
         unsafe {
             let _ = core.add_NavigationCompleted(&handler, &mut token);
+        }
+    }
+
+    // Back / forward availability: HistoryChanged
+    {
+        let p = proxy.clone();
+        let id = tab_id.clone();
+        let c = core.clone();
+        let handler = HistoryChangedEventHandler::create(Box::new(move |_, _| {
+            let mut back = windows::core::BOOL(0);
+            let mut fwd = windows::core::BOOL(0);
+            let can_go_back = unsafe { c.CanGoBack(&mut back) }.is_ok() && back.as_bool();
+            let can_go_forward = unsafe { c.CanGoForward(&mut fwd) }.is_ok() && fwd.as_bool();
+            let _ = p.send_event(AppEvent::TabHistory {
+                tab_id: id.clone(),
+                can_go_back,
+                can_go_forward,
+            });
+            Ok(())
+        }));
+        let mut token = 0i64;
+        unsafe {
+            let _ = core.add_HistoryChanged(&handler, &mut token);
         }
     }
 

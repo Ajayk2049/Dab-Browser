@@ -8,6 +8,7 @@ pub const SCRIPTS_SETTINGS_PAGES: &str = r##"
       case 'downloads': return renderDownloadsPage(s);
       case 'shields': return renderShieldsPage(s, state);
       case 'dns': return renderDnsPage(s);
+      case 'import': return renderImportSettingsPage();
       case 'backup': return renderBackupPage(s, state);
       case 'clear-data': return renderClearDataPage(s, state);
       case 'about': return renderAboutPage(s, state);

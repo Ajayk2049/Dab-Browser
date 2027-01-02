@@ -79,7 +79,7 @@ pub const SCRIPTS_CORE: &str = r##"
   }
 
   function hideAllOverlays() {
-    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open, .grabber-backdrop.open, .dossier-backdrop.open, .engine-backdrop.open, .suggest-backdrop.open, .find-backdrop.open, .tab-ctx-backdrop.open, .tab-search-backdrop.open').forEach((el) => el.classList.remove('open'));
+    document.querySelectorAll('.modal-backdrop.open, .menu-backdrop.open, .grabber-backdrop.open, .dossier-backdrop.open, .engine-backdrop.open, .suggest-backdrop.open, .find-backdrop.open, .tab-ctx-backdrop.open, .tab-search-backdrop.open, .bm-pop-backdrop.open, #shortcutCtxBackdrop.open, #shortcutEditBackdrop.open, #pageInfoPop.open, #permPop.open, #addShortcutPop.open').forEach((el) => el.classList.remove('open'));
     const menuBtn = $('menuBtn');
     if (menuBtn) menuBtn.classList.remove('active');
     const dlBtn = $('downloadsBtn');
@@ -123,19 +123,10 @@ pub const SCRIPTS_CORE: &str = r##"
       renderDownloads();
       send('list_downloads');
       send('list_torrents');
-    } else if (id === 'importModal') {
-      $('importStatus').classList.remove('show');
-      send('detect_browsers');
     } else if (id === 'libraryModal') {
       renderLibrary();
     } else if (id === 'settingsModal') {
       renderSettingsAll();
-    } else if (id === 'quickLinkModal') {
-      $('qlTitle').value = '';
-      $('qlUrl').value = '';
-      setTimeout(() => $('qlUrl').focus(), 30);
-    } else if (id === 'pageInfoModal') {
-      fillPageInfo();
     }
   }
 
@@ -246,5 +237,6 @@ pub const SCRIPTS_CORE: &str = r##"
     }
     const homeBlocked = $('homeBlockedCount');
     if (homeBlocked) homeBlocked.textContent = formatCount(count);
+    if (typeof renderPrivacyWidget === 'function' && lastState) renderPrivacyWidget(lastState);
   };
 "##;

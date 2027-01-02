@@ -128,14 +128,15 @@ impl DabStore {
 
     pub fn is_bookmarked(&self, url: &str) -> Result<bool, StorageError> {
         let count: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM bookmarks WHERE url = ?1",
-            params![url],
+            "SELECT COUNT(*) FROM bookmarks WHERE LOWER(RTRIM(url, '/')) = LOWER(RTRIM(?1, '/'))",
+            params![url.trim()],
             |r| r.get(0),
         )?;
         Ok(count > 0)
     }
 
     pub fn add_bookmark(&self, bookmark: &Bookmark) -> Result<(), StorageError> {
+        self.remove_bookmark_by_url(&bookmark.url)?;
         self.conn.execute(
             "INSERT INTO bookmarks (id, title, url, folder, source_browser, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -155,8 +156,10 @@ impl DabStore {
     }
 
     pub fn remove_bookmark_by_url(&self, url: &str) -> Result<(), StorageError> {
-        self.conn
-            .execute("DELETE FROM bookmarks WHERE url = ?1", params![url])?;
+        self.conn.execute(
+            "DELETE FROM bookmarks WHERE LOWER(RTRIM(url, '/')) = LOWER(RTRIM(?1, '/'))",
+            params![url.trim()],
+        )?;
         Ok(())
     }
 

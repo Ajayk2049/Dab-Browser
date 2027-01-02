@@ -110,9 +110,9 @@ pub const CSS_SHELL: &str = r#"
 
   .omnibox-wrap {
     flex: 1; min-width: 200px; height: 34px; display: flex; align-items: center; gap: 4px;
-    margin: 0 6px; padding: 0 4px 0 3px;
+    margin: 0 6px; padding: 0 5px 0 4px;
     background: var(--surface-container); border: 1px solid var(--outline-soft);
-    border-radius: var(--r-md); position: relative;
+    border-radius: 999px; position: relative;
     transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
   }
   body.private .omnibox-wrap { background: var(--brand-softer); }
@@ -122,7 +122,7 @@ pub const CSS_SHELL: &str = r#"
     box-shadow: 0 0 0 2px var(--brand-soft);
   }
   .omnibox-leading {
-    width: 26px; height: 26px; border: none; border-radius: var(--r-sm);
+    width: 26px; height: 26px; border: none; border-radius: 999px;
     background: transparent; color: var(--on-muted);
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
@@ -141,7 +141,7 @@ pub const CSS_SHELL: &str = r#"
   }
   .omnibox-input::placeholder { color: var(--on-muted); }
   .omnibox-star {
-    width: 26px; height: 26px; border: none; border-radius: var(--r-sm);
+    width: 26px; height: 26px; border: none; border-radius: 999px;
     background: transparent; color: var(--on-muted);
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     transition: background var(--dur-fast) ease, color var(--dur-fast) ease;

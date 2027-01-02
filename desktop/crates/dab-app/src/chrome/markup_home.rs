@@ -1,6 +1,11 @@
 pub const MARKUP_HOME: &str = r##"
   <main class="home" id="homeView">
     <div class="home-inner explore-home" id="exploreHome">
+      <div class="home-brand-corner" aria-label="Dab Browser">
+        <img src="__DAB_LOGO__" alt="Dab Browser" draggable="false">
+        <span>Dab Browser</span>
+      </div>
+
       <div class="home-search-wrap">
         <form class="home-search" onsubmit="return submitHomeSearch(event)">
           <button type="button" class="engine-trigger home" id="homeEngineBtn" title="Search engine" aria-haspopup="menu" onclick="toggleEnginePicker('home', event)">
@@ -22,17 +27,56 @@ pub const MARKUP_HOME: &str = r##"
       </div>
 
       <section class="home-block home-shortcuts" id="homeShortcutsSection">
-        <div class="section-head">
-          <div class="section-title">
-            <h2>Shortcuts</h2>
-            <span>Top sites</span>
-          </div>
-          <button class="section-link" onclick="openModal('quickLinkModal')">
-            <span class="ph" data-ph="plus" data-ph-size="13"></span>
-            Add shortcut
-          </button>
-        </div>
         <div class="quick-grid" id="quickLinks"></div>
+      </section>
+
+      <section class="home-widgets-row" id="homeWidgetsRow" aria-label="Start page widgets">
+        <div class="home-widget-card" id="weatherWidget">
+          <div class="hw-head">
+            <span class="hw-title">Weather</span>
+            <button type="button" class="hw-refresh" title="Refresh weather" onclick="detectLocationAndWeather(true)">
+              <span class="ph" data-ph="arrow-clockwise" data-ph-size="13"></span>
+            </button>
+          </div>
+          <div class="hw-weather-body">
+            <div class="hw-weather-main">
+              <strong class="hw-city" id="hwCity">Detecting…</strong>
+              <span class="hw-day" id="hwDay"></span>
+              <div class="hw-temp-row">
+                <span class="hw-w-ico" id="hwWeatherIcon"><span class="ph" data-ph="sun" data-ph-size="30"></span></span>
+                <span class="hw-temp" id="hwTemp">--°C</span>
+              </div>
+            </div>
+            <div class="hw-weather-stats">
+              <div class="hw-stat-line"><span class="hw-stat-lbl">Feels like</span><span class="hw-stat-val" id="hwFeels">--</span></div>
+              <div class="hw-stat-line"><span class="hw-stat-lbl">Rain</span><span class="hw-stat-val" id="hwRain">-- mm</span></div>
+              <div class="hw-stat-line"><span class="hw-stat-lbl">Wind</span><span class="hw-stat-val" id="hwWind">-- m/s</span></div>
+            </div>
+          </div>
+          <div class="hw-foot">
+            <span>Open-Meteo · IP location</span>
+            <span id="hwUpdated">Waiting…</span>
+          </div>
+        </div>
+
+        <div class="home-widget-card" id="privacyWidget">
+          <div class="hw-head">
+            <span class="hw-title">Privacy Report</span>
+            <span class="hw-title" id="hwShieldStatus">Shields active</span>
+          </div>
+          <div class="hw-priv-hero">
+            <span class="hw-priv-sub">Requests blocked</span>
+            <div class="hw-priv-count-row">
+              <span class="ph" data-ph="shield-check" data-ph-size="24"></span>
+              <strong class="hw-priv-count" id="hwPrivBlocked">0</strong>
+            </div>
+          </div>
+          <div class="hw-priv-grid">
+            <div class="hw-priv-cell"><span>Filter rules</span><strong id="hwPrivRules">0</strong></div>
+            <div class="hw-priv-cell"><span>Est. data saved</span><strong id="hwPrivBandwidth">0 KB</strong></div>
+            <div class="hw-priv-cell"><span>Est. time saved</span><strong id="hwPrivTime">0 s</strong></div>
+          </div>
+        </div>
       </section>
 
       <div class="home-split single" id="homeSplit">

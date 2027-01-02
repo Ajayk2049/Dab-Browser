@@ -25,8 +25,8 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     const isLiveWeb = !state.active_is_home && !(state.active_url || '').startsWith('dab://') && /^https?:/i.test(state.active_url || '');
     const setDis = (id, d) => { const el = $(id); if (el) el.disabled = d; };
     const setHide = (id, h) => { const el = $(id); if (el) el.hidden = h; };
-    setDis('navBackBtn', !isLiveWeb);
-    setDis('navForwardBtn', !isLiveWeb);
+    setDis('navBackBtn', !isLiveWeb || !state.active_can_go_back);
+    setDis('navForwardBtn', !isLiveWeb || !state.active_can_go_forward);
     setDis('navReloadBtn', !isLiveWeb);
     setDis('navHomeBtn', !!state.active_is_home);
     setHide('menuPrintBtn', !isLiveWeb);
@@ -34,13 +34,17 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     setHide('menuFindBtn', !isLiveWeb);
 
     const canBookmark = isLiveWeb;
+    const isSaved = !!(state.active_bookmarked || state.active_in_shortcut_bar);
     const bookmarkBtn = $('bookmarkBtn');
-    bookmarkBtn.classList.toggle('active', !!state.active_bookmarked);
+    bookmarkBtn.classList.toggle('active', isSaved);
     bookmarkBtn.disabled = !canBookmark;
-    bookmarkBtn.title = state.active_bookmarked ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)';
+    bookmarkBtn.innerHTML = ph(isSaved ? 'star-fill' : 'star', 16);
+    bookmarkBtn.title = isSaved ? 'Edit bookmark / shortcut (Ctrl+D)' : 'Add bookmark (Ctrl+D)';
     const menuBookmark = $('menuBookmarkBtn');
-    menuBookmark.classList.toggle('active', !!state.active_bookmarked);
-    menuBookmark.disabled = !canBookmark;
+    if (menuBookmark) {
+      menuBookmark.classList.toggle('active', isSaved);
+      menuBookmark.disabled = !canBookmark;
+    }
 
     const shield = $('shieldBtn');
     if (shield) {
@@ -97,8 +101,10 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     $('menuVersion').textContent = `Desktop · v${version}`;
     $('menuFootVersion').textContent = `v${version}`;
     const menuDl = $('menuDlChip');
-    menuDl.textContent = `${totalActive} active`;
-    menuDl.className = 'chip ' + (totalActive > 0 ? 'brand' : '');
+    if (menuDl) {
+      menuDl.textContent = `${totalActive} active`;
+      menuDl.className = 'chip ' + (totalActive > 0 ? 'brand' : '');
+    }
     const menuShield = $('menuShieldChip');
     if (menuShield) {
       menuShield.textContent = state.adblock_enabled ? 'Shield on' : 'Shield off';
@@ -126,7 +132,7 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     if (typeof renderBookmarksBar === 'function') renderBookmarksBar(state);
 
     if ($('libraryModal').classList.contains('open')) renderLibrary();
-    if ($('pageInfoModal').classList.contains('open')) fillPageInfo();
+    if ($('pageInfoPop')?.classList.contains('open')) fillPageInfo();
     if ($('downloadsModal').classList.contains('open')) { updateDownloadsSummary(); renderDownloads(); }
     if ($('settingsModal').classList.contains('open')) syncSettingsUi(state);
   };
@@ -178,6 +184,7 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     renderQuickLinks(state);
     renderHomeBookmarks(state);
     renderHomeRecent(state);
+    if (typeof renderPrivacyWidget === 'function') renderPrivacyWidget(state);
   }
 
   function renderQuickLinks(state) {
@@ -186,17 +193,17 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     if (sig === lastQuickSig) return;
     lastQuickSig = sig;
     $('quickLinks').innerHTML = links.map((l, i) => {
-      const letter = (l.title || hostOf(l.url) || '?').trim().charAt(0).toUpperCase() || '?';
+      const label = (l.title || '').trim();
+      const letter = (label || hostOf(l.url) || '?').trim().charAt(0).toUpperCase() || '?';
       return `<div class="ql-item">
-        <button class="ql-tile" title="${escapeAttr(l.title)} — ${escapeAttr(l.url)}" data-ql-open="${i}">
+        <button class="ql-tile" title="${escapeAttr((label || hostOf(l.url) || l.url) + ' — ' + l.url)}" data-ql-open="${i}">
           ${faviconMarkup(l.url, letter, 'ql-img fav-img', 'ql-letter')}
         </button>
         <button class="ql-remove" title="Remove shortcut" data-ql-remove="${escapeAttr(l.id)}">${ph('x', 10)}</button>
-        <span class="ql-label">${escapeHtml(l.title)}</span>
+        ${label ? `<span class="ql-label">${escapeHtml(label)}</span>` : ''}
       </div>`;
     }).join('') + `<div class="ql-item">
-      <button class="ql-tile add" title="Add shortcut" onclick="openModal('quickLinkModal')">${ph('plus', 17)}</button>
-      <span class="ql-label">Add</span>
+      <button class="ql-tile add" title="Add shortcut" aria-label="Add shortcut" onclick="openAddShortcutPop(event)">${ph('plus', 20)}</button>
     </div>`;
   }
 
@@ -304,54 +311,6 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     }).join('');
   }
 
-  /* ── Page info ────────────────────────────────────────────────────── */
-  function openPageInfo() {
-    if (!lastState || lastState.active_is_home) {
-      $('omnibox').focus();
-      return;
-    }
-    openModal('pageInfoModal');
-  }
-
-  function fillPageInfo() {
-    const s = lastState;
-    if (!s) return;
-    const url = s.active_url || '';
-    const host = hostOf(url) || 'Dab Browser';
-    $('pageInfoHost').textContent = s.active_is_private ? `${host} · Private tab` : host;
-    $('pageInfoTitle').textContent = s.active_title || host;
-    $('pageInfoUrl').textContent = url || 'dab://home';
-    const letter = (host || 'D').trim().charAt(0).toUpperCase() || 'D';
-    $('pageInfoFavicon').innerHTML = faviconMarkup(url, letter, 'fav-img', 'row-fav-letter');
-    const secure = url.startsWith('https://');
-    const plain = url.startsWith('http://');
-    $('pageInfoSecurity').textContent = secure ? 'Connection is secure' : (plain ? 'Connection is not secure' : 'Dab Browser page');
-    $('pageInfoSecurityNote').textContent = secure
-      ? 'Traffic to this site uses HTTPS. Certificates are handled by the WebView2 engine.'
-      : (plain ? 'This page uses plain HTTP. Avoid entering sensitive information.' : 'Rendered locally by the Dab Browser desktop shell.');
-    const secIcon = $('pageInfoSecurityIcon');
-    secIcon.innerHTML = ph(secure ? 'lock-simple' : 'info', 16);
-    secIcon.className = 'glyph-box ' + (secure ? 'success' : plain ? 'warning' : 'brand');
-    $('pageInfoShieldTitle').textContent = !s.adblock_enabled
-      ? 'Ad blocker paused globally'
-      : s.active_site_adblock_allowed ? 'Ad blocker paused on this site' : 'Ad blocker active';
-    const pageBlocked = Number(s.active_tab_blocked_count) || 0;
-    const blockedHosts = Array.isArray(s.active_tab_blocked_hosts) ? s.active_tab_blocked_hosts : [];
-    $('pageInfoShieldNote').textContent = `${formatCount(pageBlocked)} blocked on this page · ${formatCount(s.blocked_count)} total · ${formatCount(s.adblock_rules)} rules`;
-    const hostsEl = $('pageInfoShieldHosts');
-    if (hostsEl) {
-      hostsEl.textContent = blockedHosts.length ? `Blocked: ${blockedHosts.join(', ')}` : '';
-      hostsEl.style.display = blockedHosts.length ? 'block' : 'none';
-    }
-    $('pageInfoShieldIcon').className = 'glyph-box ' + (s.adblock_enabled && !s.active_site_adblock_allowed ? 'success' : 'warning');
-    $('pageInfoShieldIcon').innerHTML = ph('shield-check', 16);
-    const shieldBtn = $('pageInfoShieldBtn');
-    if (shieldBtn) {
-      shieldBtn.style.display = s.adblock_enabled && /^https?:\/\//i.test(url) ? '' : 'none';
-      shieldBtn.textContent = s.active_site_adblock_allowed ? 'Enable on site' : 'Pause on site';
-    }
-  }
-
   function toggleSiteAdblock() {
     const url = (lastState && lastState.active_url) || '';
     const host = hostOf(url);
@@ -359,20 +318,6 @@ pub const SCRIPTS_CORE_RENDER: &str = r##"
     closeOverlays();
     send('toggle_site_adblock', { host });
   }
-
-  window.__dabShowPermission = function(req) {
-    if (!req || !req.id) return;
-    const label = `${req.host} wants to access your ${req.kind}.`;
-    const allow = window.confirm(`${label}\n\nClick OK to Allow (and remember for this site), or Cancel to Block.`);
-    send('resolve_permission', {
-      id: req.id,
-      host: req.host || '',
-      kind: req.kind || 'permission',
-      allow: !!allow,
-      remember: true,
-    });
-    setOverlay(false);
-  };
 
   function copyCurrentUrl() {
     const url = (lastState && lastState.active_url) || '';
